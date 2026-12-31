@@ -30,3 +30,10 @@ if('f' in h.dataset){const c=E('select',{});c.append(E('option',{value:'',textCo
 function ver(){const q=s.value.toLowerCase(),L=R.filter(r=>r.textContent.toLowerCase().includes(q)&&F.every(([i,c])=>!c.value||r.cells[i].textContent.trim()==c.value)),N=Math.ceil(L.length/25)||1;pg=Math.max(0,Math.min(pg,N-1));B.replaceChildren(...L.slice(pg*25,pg*25+25));
 const b=(x,d)=>E('button',{textContent:x,onclick:()=>{pg+=d;ver()}});pie.replaceChildren(b('Anterior',-1),` Página ${pg+1} de ${N} (${L.length}) `,b('Siguiente',1))}
 s.oninput=()=>{pg=0;ver()};t.before(bar);t.after(pie);ver()})</script>'''
+T["base.html"]+='''<style>.plegar{position:absolute;top:10px;right:10px;z-index:5}
+body.plegado>nav>:not(b){display:none}
+@media(min-width:851px){.plegar{position:fixed;left:154px;right:auto}body.plegado>.plegar{left:10px}body.plegado>nav{display:none}body.plegado>nav~main{margin-left:0;padding-top:64px}body>nav{overflow-y:auto}}</style>
+<script>(()=>{const n=document.querySelector('body>nav');if(!n)return;const b=document.createElement('button');b.type='button';b.className='plegar';b.textContent='☰';b.setAttribute('aria-label','Mostrar u ocultar el menú');
+let p=innerWidth<851;try{const g=localStorage.getItem('menu');if(g)p=g==='1'}catch(e){}
+const ver=()=>{document.body.classList.toggle('plegado',p);b.setAttribute('aria-expanded',!p)};
+b.onclick=()=>{p=!p;try{localStorage.setItem('menu',p?'1':'0')}catch(e){}ver()};document.body.append(b);ver()})()</script>'''
