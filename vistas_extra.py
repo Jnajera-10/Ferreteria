@@ -37,3 +37,20 @@ body.plegado>nav>:not(b){display:none}
 let p=innerWidth<851;try{const g=localStorage.getItem('menu');if(g)p=g==='1'}catch(e){}
 const ver=()=>{document.body.classList.toggle('plegado',p);b.setAttribute('aria-expanded',!p)};
 b.onclick=()=>{p=!p;try{localStorage.setItem('menu',p?'1':'0')}catch(e){}ver()};document.body.append(b);ver()})()</script>'''
+
+# Factura y cotización
+import os,json
+EMP="".join("{%% set %s=%s %%}"%(k,json.dumps(os.getenv(v,d))) for k,v,d in [("emp","EMPRESA_NOMBRE","Ferretería"),("enit","EMPRESA_NIT",""),("edir","EMPRESA_DIRECCION",""),("etel","EMPRESA_TELEFONO",""),("mail","EMPRESA_CORREO","")])
+T["doc.html"]=pag(EMP+'''{% set cot=d.tipo=="cotizacion" %}<article class="hoja fac">
+<header><div><h1>{{emp}}</h1>{% if enit %}NIT {{enit}}<br>{% endif %}{% for x in [edir,etel,mail] if x %}{{x}}<br>{% endfor %}</div>
+<div class="num-doc"><h2>{{"Cotización" if cot else "Comprobante de venta"}}</h2><b>{{"COT" if cot else "VTA"}}-{{"%06d"|format(d.id)}}</b><br>Fecha: {{d.fecha.strftime("%d/%m/%Y %H:%M")}}</div></header>
+<section class="cli"><div><small>Cliente</small><b>{{d.cliente}}</b></div><div><small>NIT o cédula</small>{{d.nit or "No registrado"}}</div><div><small>{{"Validez" if cot else "Forma de pago"}}</small>{{"15 días" if cot else d.pago|capitalize}}</div></section>
+<div class="t"><table><thead><tr><th>Código<th>Descripción<th class="d">Cant.<th>Unidad<th class="d">Valor unit.<th class="d">IVA<th class="d">Subtotal</tr></thead><tbody>{% for l in d.lineas %}<tr><td>{{l.producto.codigo}}<td>{{l.producto.nombre}}<td class="d">{{l.cantidad|cant}}<td>{{l.producto.unidad}}<td class="d">{{l.precio|cop}}<td class="d">{{l.iva|cant}} %<td class="d">{{(l.cantidad*l.precio)|cop}}{% endfor %}</tbody></table></div>
+<table class="sumas"><tr><td>Subtotal<td class="d">{{d.subtotal|cop}}<tr><td>IVA<td class="d">{{d.iva|cop}}{% if d.retencion %}<tr><td>Retención<td class="d">-{{d.retencion|cop}}{% endif %}<tr class="gran"><td>Total<td class="d">{{d.total|cop}}</table>
+<p class="nota">{{"Precios sujetos a disponibilidad de inventario al momento de la compra." if cot else "Gracias por su compra. Este comprobante no reemplaza la factura electrónica de venta."}}</p>
+<div class="firmas"><span>{{"Elaborado por" if cot else "Entregado por"}}</span><span>{{"Aceptado por el cliente" if cot else "Recibido por"}}</span></div></article>
+<p class="recibo no"><button class="pri" onclick="print()">Imprimir o guardar PDF</button> <a class="btn" href="/">Nueva venta</a></p>
+{% if cot and d.estado=="abierta" %}<form class="recibo" method="post" action="/doc/{{d.id}}/facturar">@<button>Convertir en venta</button></form>{% endif %}''')
+T["base.html"]+='''<style>.fac{max-width:820px;margin:0 auto 16px;padding:32px;border-top:8px solid var(--tinta)}.fac header{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;border-bottom:3px solid var(--amarillo);padding-bottom:14px}.fac h1{margin:0 0 4px}.num-doc{text-align:right}.num-doc h2{margin:0}
+.cli{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;margin:18px 0}.cli small{display:block;color:var(--acero)}.fac thead th{background:var(--tinta);color:#fff}.fac .sumas{width:min(300px,100%);margin:14px 0 0 auto}.gran td{font-size:1.4rem;font-weight:800;border-top:3px solid var(--tinta)}.nota{font-size:.9rem;color:var(--acero)}.firmas{display:flex;gap:40px;margin-top:60px}.firmas span{flex:1;border-top:1px solid var(--tinta);padding-top:6px;text-align:center}
+@media print{@page{margin:12mm}.plegar{display:none}body>nav~main,body.plegado>nav~main{margin:0;padding:0}main{max-width:none}.fac{padding:0;border:0;font-size:12px}.fac thead th,.fac header{-webkit-print-color-adjust:exact;print-color-adjust:exact}.fac tr{break-inside:avoid}}</style>'''
