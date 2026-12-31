@@ -41,7 +41,7 @@ class Ajuste(db.Model):
     clave=C(S(30),primary_key=True); valor=C(db.Float)
 
 CUENTAS={"1105":"Caja","1110":"Bancos","1305":"Clientes","1355":"Retención a favor","1435":"Mercancías",
- "2205":"Proveedores","2365":"Retención por pagar","2408":"IVA","3105":"Capital","4135":"Ventas",
+ "2205":"Proveedores","2365":"Retención por pagar","2408":"IVA","3105":"Capital","4135":"Ventas","4295":"Otros ingresos",
  "5195":"Gastos diversos","6135":"Costo de ventas"}
 MEDIOS={"efectivo":"1105","transferencia":"1110","credito":"1305"}
 
@@ -171,25 +171,53 @@ def inventario():
             flash(f"{len(filas)} productos importados")
         else: guardar_producto(request.form)
         db.session.commit(); return redirect("/inventario")
-    sec=request.args.get("s","")
-    q=Producto.query.filter_by(seccion=sec) if sec else Producto.query
-    secciones=[s for s, in db.session.query(Producto.seccion).distinct()]
-    return render_template("inventario.html",productos=q.order_by(Producto.nombre).all(),secciones=secciones,sec=sec)
+    grupos={}
+    for p in Producto.query.order_by(Producto.nombre).all():
+        sec=(p.seccion or "").strip() or "General"
+        g=grupos.setdefault(sec.casefold(),{"nombre":sec[0].upper()+sec[1:],"productos":[],"bajos":0,"valor":0})
+        g["productos"].append(p); g["bajos"]+=p.stock<=p.minimo; g["valor"]+=p.stock*p.costo
+    return render_template("inventario.html",grupos=[grupos[k] for k in sorted(grupos)])
 
 @app.post("/movimiento")
 def movimiento():
-    f=request.form; medio=f["pago"]
-    cuenta={"efectivo":"1105","transferencia":"1110","credito":"2205"}[medio]
+    f=request.form; medio=f["pago"]; tipo=f["tipo"]
+    if tipo not in ("ingreso","gasto","compra") or medio not in MEDIOS: abort(400)
     valor=round(num(f["valor"])); iva=round(num(f.get("iva") or 0)); ret=round(num(f.get("ret") or 0))
-    if f["tipo"]=="compra":
-        p=Producto.query.filter_by(codigo=f["codigo"].strip()).first(); q=num(f.get("cantidad") or 0)
-        if not p or q<=0: raise ValueError("La compra necesita un código existente y una cantidad")
-        total_antes=p.stock+q
-        p.costo=round((p.stock*p.costo+valor)/total_antes); p.stock=total_antes; debe="1435"
-    else: debe="5195"
     if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
-    asentar(f"{f['tipo'].title()}: {f['concepto']}",[(debe,valor,0),("2408",iva,0),(cuenta,0,valor+iva-ret),("2365",0,ret)])
-    db.session.commit(); flash("Registrado"); return redirect("/contabilidad")
+    concepto=f["concepto"].strip()
+    if tipo=="compra":
+        p=Producto.query.filter_by(codigo=(f.get("codigo") or "").strip()).first(); q=num(f.get("cantidad") or 0)
+        if not p or q<=0: raise ValueError("La compra necesita un producto y una cantidad")
+        total=p.stock+q
+        p.costo=round((p.stock*p.costo+valor)/total); p.stock=total
+        concepto+=f" ({q:g} {p.unidad} de {p.nombre})"
+    if tipo=="ingreso":
+        movs=[(MEDIOS[medio],valor+iva-ret,0),("1355",ret,0),("4295",0,valor),("2408",0,iva)]
+    else:
+        salida="2205" if medio=="credito" else MEDIOS[medio]
+        movs=[("1435" if tipo=="compra" else "5195",valor,0),("2408",iva,0),(salida,0,valor+iva-ret),("2365",0,ret)]
+    asentar(f"{tipo.title()}: {concepto}"[:200],movs)
+    db.session.commit(); flash(f"{tipo.title()} registrado" if tipo!="compra" else "Compra registrada")
+    return redirect("/movimientos")
+
+@app.route("/movimientos")
+def movimientos():
+    try: ini=datetime.strptime(request.args.get("mes") or ahora().strftime("%Y-%m"),"%Y-%m")
+    except ValueError: ini=datetime.strptime(ahora().strftime("%Y-%m"),"%Y-%m")
+    fin=ini.replace(year=ini.year+ini.month//12,month=ini.month%12+1)
+    filas=[]; ingresos=egresos=0
+    for x in Asiento.query.filter(Asiento.fecha>=ini,Asiento.fecha<fin).order_by(Asiento.id.desc()):
+        if x.concepto.startswith("Inventario inicial"): continue
+        entra=any(m.cuenta in ("4135","4295") for m in x.movs)
+        cuentas=("1105","1110","1305") if entra else ("1105","1110","2205")
+        dinero=[m for m in x.movs if m.cuenta in cuentas]
+        valor=sum(m.debito if entra else m.credito for m in dinero)
+        if entra: ingresos+=valor
+        else: egresos+=valor
+        medio={"1105":"Efectivo","1110":"Transferencia"}.get(dinero[0].cuenta,"Crédito") if dinero else ""
+        filas.append({"fecha":x.fecha,"concepto":x.concepto,"entra":entra,"valor":valor,"medio":medio})
+    return render_template("movimientos.html",filas=filas,ingresos=ingresos,egresos=egresos,mes=ini.strftime("%Y-%m"),
+        productos=Producto.query.order_by(Producto.nombre).all())
 
 @app.route("/contabilidad",methods=["GET","POST"])
 def contabilidad():
@@ -198,7 +226,7 @@ def contabilidad():
         db.session.commit(); flash("Retención guardada"); return redirect("/contabilidad")
     saldos=db.session.query(Mov.cuenta,func.sum(Mov.debito),func.sum(Mov.credito)).group_by(Mov.cuenta).order_by(Mov.cuenta).all()
     s={c:d-h for c,d,h in saldos}
-    utilidad=-s.get("4135",0)-s.get("6135",0)-s.get("5195",0)
+    utilidad=-s.get("4135",0)-s.get("4295",0)-s.get("6135",0)-s.get("5195",0)
     return render_template("conta.html",saldos=saldos,cuentas=CUENTAS,utilidad=utilidad,ajuste=ajuste,
         asientos=Asiento.query.order_by(Asiento.id.desc()).limit(50).all())
 

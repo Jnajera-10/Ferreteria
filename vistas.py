@@ -44,7 +44,7 @@ summary{cursor:pointer;font-weight:600;font-size:1.1rem}details[open] summary{ma
 BASE='''<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ferretería</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
 <style>'''+ESTILO+'''</style>
-{% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/cotizaciones","Cotizaciones"),("/inventario","Inventario"),("/historial","Ventas"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.full_path.rstrip('?')==u or (u=='/cotizaciones' and request.args.get('cotizar'))}}">{{n}}</a>{% endfor %}</nav>{% endif %}
+{% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/cotizaciones","Cotizaciones"),("/inventario","Inventario"),("/historial","Ventas"),("/movimientos","Ingresos y egresos"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.full_path.rstrip('?')==u or (u=='/movimientos' and request.path==u) or (u=='/cotizaciones' and request.args.get('cotizar'))}}">{{n}}</a>{% endfor %}</nav>{% endif %}
 <main>{% for m in get_flashed_messages() %}<p class="aviso" role="status">{{m}}</p>{% endfor %}{% block c %}{% endblock %}</main>
 <script>function buscar(i,sel){let q=i.value.toLowerCase();document.querySelectorAll(sel).forEach(e=>e.hidden=!e.textContent.toLowerCase().includes(q))}</script>'''
 CSRF='<input type="hidden" name="csrf" value="{{session.csrf}}">'
@@ -102,22 +102,28 @@ HIST='''<h1>Caja de hoy</h1><div class="kpis"><div>Vendido hoy<span class="num">
 <section class="hoja"><h2>Ventas</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente, número o tipo" aria-label="Buscar documento">
 <div class="t"><table><thead><tr><th>Documento<th>Fecha<th>Cliente<th class="d">Total</tr></thead><tbody>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}"><span class="sello {{'coti' if d.tipo=='cotizacion'}}">{{'cotización' if d.tipo=='cotizacion' else 'venta'}}</span> {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}{% else %}<tr><td colspan="4">Todavía no hay ventas.{% endfor %}</tbody></table></div></section>'''
 
-INV='''<h1>Inventario</h1><div class="kpis"><div>Productos<span class="num">{{productos|length}}</span></div>
-<div>Por reponer<span class="num">{% set bajos=0 %}{% set ns=namespace(b=0,v=0) %}{% for p in productos %}{% if p.stock<=p.minimo %}{% set ns.b=ns.b+1 %}{% endif %}{% set ns.v=ns.v+p.stock*p.costo %}{% endfor %}{{ns.b}}</span></div>
-<div>Valor al costo<span class="num">{{ns.v|cop}}</span></div></div>
-<section class="hoja"><p><a class="btn {{'pri' if not sec}}" href="/inventario">Todo</a>{% for s in secciones %} <a class="btn {{'pri' if s==sec}}" href="?s={{s|urlencode}}">{{s}}</a>{% endfor %}</p>
-<input oninput="buscar(this,'tbody tr')" placeholder="Buscar producto" aria-label="Buscar producto">
-<div class="t"><table><thead><tr><th>Código<th>Nombre<th>Sección<th class="d">Stock<th class="d">Precio<th></tr></thead><tbody>{% for p in productos %}<tr><td>{{p.codigo}}<td>{{p.nombre}}<td>{{p.seccion}}<td class="d"><span class="sello {{'alerta' if p.stock<=p.minimo}}">{{p.stock|cant}} {{p.unidad}}</span><td class="d">{{p.precio|cop}}
-<td><button type="button" data-p="{{ {'codigo':p.codigo,'nombre':p.nombre,'seccion':p.seccion,'unidad':p.unidad,'costo':p.costo,'precio':p.precio,'iva':p.iva,'minimo':p.minimo}|tojson|forceescape }}" onclick="editar(this)">Editar</button>{% endfor %}</tbody></table></div></section>
+INV='''<h1>Inventario</h1><div class="kpis"><div>Productos<span class="num">{{grupos|sum(attribute='productos',start=[])|length}}</span></div>
+<div>Secciones<span class="num">{{grupos|length}}</span></div><div>Por reponer<span class="num">{{grupos|sum(attribute='bajos')}}</span></div>
+<div>Valor al costo<span class="num">{{grupos|sum(attribute='valor')|cop}}</span></div></div>
+<section class="hoja"><div class="campos"><label>Buscar<input id="bq" placeholder="Nombre o código"></label>
+<label>Sección<select id="bs"><option value="">Todas las secciones</option>{% for g in grupos %}<option value="{{loop.index}}">{{g.nombre}} ({{g.productos|length}})</option>{% endfor %}</select></label>
+<label class="ver"><input type="checkbox" id="bb"> Solo por reponer</label></div></section>
+{% for g in grupos %}<details class="hoja sec" data-s="{{loop.index}}" open><summary>{{g.nombre}} <span class="sello">{{g.productos|length}} productos</span>{% if g.bajos %} <span class="sello alerta">{{g.bajos}} por reponer</span>{% endif %} <span class="sello">{{g.valor|cop}} al costo</span></summary>
+<div class="t"><table><thead><tr><th>Código<th>Nombre<th class="d">Stock<th class="d">Mínimo<th class="d">Costo<th class="d">Precio<th></tr></thead><tbody>{% for p in g.productos %}<tr data-b="{{1 if p.stock<=p.minimo else 0}}"><td>{{p.codigo}}<td>{{p.nombre}}<td class="d"><span class="sello {{'alerta' if p.stock<=p.minimo}}">{{p.stock|cant}} {{p.unidad}}</span><td class="d">{{p.minimo|cant}}<td class="d">{{p.costo|cop}}<td class="d">{{p.precio|cop}}
+<td><button type="button" data-p="{{ {'codigo':p.codigo,'nombre':p.nombre,'seccion':p.seccion,'unidad':p.unidad,'costo':p.costo,'precio':p.precio,'iva':p.iva,'minimo':p.minimo}|tojson|forceescape }}" onclick="editar(this)">Editar</button>{% endfor %}</tbody></table></div></details>
+{% else %}<p class="hoja">Aún no hay productos. Crea el primero o importa un CSV.</p>{% endfor %}<p class="hoja" id="nada" hidden>Ningún producto coincide con el filtro.</p>
 <details class="hoja" id="ed"><summary>Crear o actualizar producto</summary><form method="post" id="fp">@<div class="campos">{% for n,t in [("codigo","Código"),("nombre","Nombre"),("seccion","Sección"),("unidad","Unidad"),("costo","Costo"),("precio","Precio sin IVA"),("iva","IVA %"),("stock","Stock inicial (solo nuevos)"),("minimo","Stock mínimo")] %}<label>{{t}}<input name="{{n}}" {{'required' if n in ["codigo","nombre"]}}></label>{% endfor %}</div><button class="pri">Guardar producto</button></form></details>
 <details class="hoja"><summary>Importar desde CSV</summary><form method="post" enctype="multipart/form-data">@<div class="campos"><input type="file" name="csv" accept=".csv" required><button>Importar</button></div></form></details>
-<script>function editar(b){let f=document.getElementById('fp'),d=JSON.parse(b.dataset.p);f.reset();for(let k in d)f.elements[k].value=d[k];let e=document.getElementById('ed');e.open=true;e.scrollIntoView()}</script>'''
+<datalist id="secs">{% for g in grupos %}<option value="{{g.nombre}}">{% endfor %}</datalist>
+<script>document.getElementById('fp').elements.seccion.setAttribute('list','secs');
+function filtrar(){let n=0,t=bq.value.toLowerCase();document.querySelectorAll('.sec').forEach(g=>{let v=0;g.querySelectorAll('tbody tr').forEach(r=>{
+let ok=(r.cells[0].textContent+' '+r.cells[1].textContent).toLowerCase().includes(t)&&(!bb.checked||r.dataset.b==='1');r.hidden=!ok;if(ok)v++});
+g.hidden=!v||(bs.value&&bs.value!==g.dataset.s);if(!g.hidden){n++;if(t||bb.checked||bs.value)g.open=true}});
+document.getElementById('nada').hidden=n>0||!document.querySelector('.sec')}
+bq.oninput=bs.onchange=bb.onchange=filtrar;
+function editar(b){let f=document.getElementById('fp'),d=JSON.parse(b.dataset.p);f.reset();for(let k in d)f.elements[k].value=d[k];let e=document.getElementById('ed');e.open=true;e.scrollIntoView()}</script>'''
 
 CONTA='''<h1>Contabilidad</h1><div class="kpis"><div>Utilidad acumulada<span class="num">{{utilidad|cop}}</span></div></div>
-<section class="hoja"><h2>Registrar compra o gasto</h2><form method="post" action="/movimiento">@<div class="campos">
-<label>Tipo<select name="tipo"><option value="gasto">Gasto</option><option value="compra">Compra</option></select></label>
-<label>Concepto y proveedor<input name="concepto" required></label><label>Valor sin IVA<input name="valor" required></label><label>IVA en pesos<input name="iva"></label><label>Retención en pesos<input name="ret"></label>
-<label>Código (solo compra)<input name="codigo"></label><label>Cantidad (solo compra)<input name="cantidad"></label><label>Forma de pago''' + PAGO + '''</label></div><button class="pri">Registrar</button></form></section>
 <section class="hoja"><h2>Balance de comprobación</h2><div class="t"><table><tr><th>Cuenta<th class="d">Débitos<th class="d">Créditos</tr>{% for c,d,h in saldos %}<tr><td>{{c}} {{cuentas[c]}}<td class="d">{{d|cop}}<td class="d">{{h|cop}}{% else %}<tr><td colspan="3">Sin movimientos todavía.{% endfor %}</table></div></section>
 <details class="hoja"><summary>Libro diario</summary><div class="t"><table>{% for a in asientos %}<tr><th colspan="3">{{a.fecha.strftime("%d/%m/%Y")}} {{a.concepto}}{% for m in a.movs %}<tr><td>{{m.cuenta}} {{cuentas[m.cuenta]}}<td class="d">{{m.debito|cop}}<td class="d">{{m.credito|cop}}{% endfor %}{% endfor %}</table></div></details>
 <details class="hoja"><summary>Retención en ventas</summary><form method="post">@<div class="campos"><label>Porcentaje<input name="ret_pct" value="{{ajuste('ret_pct')}}"></label><label>Base mínima<input name="ret_base" value="{{ajuste('ret_base')}}"></label><button>Guardar retención</button></div></form></details>'''
@@ -126,8 +132,22 @@ COTI='''<h1>Cotizaciones</h1><p><a class="btn pri" href="/?cotizar=1">Nueva coti
 <section class="hoja"><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente o número" aria-label="Buscar cotización">
 <div class="t"><table><thead><tr><th>N.º<th>Fecha<th>Cliente<th class="d">Total<th></tr></thead><tbody>{% for d in docs %}<tr><td>{{d.id}}<td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}<td><a class="btn" href="/doc/{{d.id}}">Abrir</a>{% else %}<tr><td colspan="5">No hay cotizaciones pendientes. Crea una con el botón Nueva cotización.{% endfor %}</tbody></table></div></section>'''
 
+MOVS='''<h1>Ingresos y egresos</h1>
+<form method="get" class="campos"><label>Mes<input type="month" name="mes" value="{{mes}}" onchange="this.form.submit()"></label></form>
+<div class="kpis"><div>Ingresos<span class="num">{{ingresos|cop}}</span></div><div>Egresos<span class="num">{{egresos|cop}}</span></div><div>Diferencia<span class="num">{{(ingresos-egresos)|cop}}</span></div></div>
+<section class="hoja"><h2>Registrar movimiento</h2><form method="post" action="/movimiento">@<div class="campos">
+<label>Tipo<select name="tipo" id="tipo"><option value="gasto">Egreso: gasto</option><option value="compra">Egreso: compra de materiales</option><option value="ingreso">Ingreso</option></select></label>
+<label>Concepto<input name="concepto" required placeholder="Ej.: arriendo, proveedor, flete"></label><label>Valor sin IVA<input name="valor" inputmode="numeric" required></label>
+<label class="cp">Producto<select name="codigo"><option value="">Elige un producto</option>{% for p in productos %}<option value="{{p.codigo}}">{{p.nombre}} ({{p.codigo}})</option>{% endfor %}</select></label>
+<label class="cp">Cantidad<input name="cantidad" inputmode="decimal"></label>
+<label>Forma de pago'''+PAGO+'''</label><label>IVA en pesos<input name="iva" placeholder="Opcional"></label><label>Retención en pesos<input name="ret" placeholder="Opcional"></label></div>
+<p>La compra de materiales suma al inventario. Si el producto no existe, <a href="/inventario">créalo primero</a> con stock en 0.</p><button class="pri">Registrar movimiento</button></form></section>
+<section class="hoja"><h2>Movimientos del mes</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar movimiento" aria-label="Buscar movimiento">
+<div class="t"><table><thead><tr><th>Fecha<th>Tipo<th>Concepto<th>Pago<th class="d">Valor</tr></thead><tbody>{% for m in filas %}<tr><td>{{m.fecha.strftime("%d/%m/%Y")}}<td><span class="sello {{'alerta' if not m.entra}}">{{'Ingreso' if m.entra else 'Egreso'}}</span><td>{{m.concepto}}<td>{{m.medio}}<td class="d">{{m.valor|cop}}{% else %}<tr><td colspan="5">No hay movimientos en este mes.{% endfor %}</tbody></table></div></section>
+<script>const tipo=document.getElementById('tipo');function ver(){document.querySelectorAll('.cp').forEach(e=>e.hidden=tipo.value!=='compra')}tipo.onchange=ver;ver()</script>'''
+
 LOGIN='''<div class="acceso"><div class="marca"><h1>Ferretería</h1><p>Ventas, cotizaciones, inventario y contabilidad.</p></div>
 <form method="post">@<h2>Ingresar al sistema</h2><label for="clave">Clave</label><input type="password" name="clave" id="clave" required autofocus autocomplete="current-password">
 <label class="ver"><input type="checkbox" onchange="clave.type=this.checked?'text':'password'"> Mostrar clave</label><button class="pri">Entrar</button></form></div>'''
 T={"base.html":BASE,"login.html":pag(LOGIN),"venta.html":pag(VENTA),"doc.html":pag(DOC),
-   "historial.html":pag(HIST),"cotizaciones.html":pag(COTI),"inventario.html":pag(INV),"conta.html":pag(CONTA)}
+   "historial.html":pag(HIST),"cotizaciones.html":pag(COTI),"movimientos.html":pag(MOVS),"inventario.html":pag(INV),"conta.html":pag(CONTA)}
