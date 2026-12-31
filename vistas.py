@@ -1,42 +1,121 @@
+ESTILO='''
+:root{--tinta:#172430;--acero:#5d6b78;--fondo:#e9ecef;--hoja:#fff;--linea:#d5dbe1;--amarillo:#f7b500;--rojo:#b3261e}
+*{box-sizing:border-box}body{font:16px/1.4 Barlow,system-ui,sans-serif;margin:0;background:var(--fondo);color:var(--tinta)}
+a{color:inherit}h1,h2,.num{font-family:'Barlow Condensed',Barlow,sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:2rem;margin:0 0 16px}h2{font-size:1.35rem;margin:0 0 12px}
+nav{background:var(--tinta);color:#fff;display:flex;gap:4px;padding:10px 14px;flex-wrap:wrap;align-items:center}
+nav b{font:800 1.5rem 'Barlow Condensed',sans-serif;margin-right:18px}
+nav a{text-decoration:none;font-weight:600;padding:10px 14px;border-radius:6px}
+nav a:hover{background:#26394b}nav a.on{background:var(--amarillo);color:var(--tinta)}
+body>nav{border-bottom:6px solid transparent;border-image:repeating-linear-gradient(135deg,var(--amarillo) 0 12px,var(--tinta) 12px 24px) 6}
+main{padding:20px;max-width:1240px;margin:auto}
+.hoja{background:var(--hoja);border:1px solid var(--linea);border-radius:8px;padding:18px;margin-bottom:16px}
+input,select,button,.btn{font:inherit;padding:10px 12px;border:1px solid #9ca8b3;border-radius:6px;background:#fff;color:var(--tinta)}
+input,select{width:100%}input[type=checkbox]{width:auto}
+:focus-visible{outline:3px solid #1769c2;outline-offset:1px}
+button,.btn{cursor:pointer;font-weight:600;text-decoration:none;display:inline-block}
+.pri{background:var(--amarillo);border-color:var(--amarillo);font-weight:800}
+label{display:block;font-size:.9rem;color:var(--acero)}
+.campos{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end;margin-bottom:12px}
+.pos{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 360px;align-items:start}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:12px}
+.prod{text-align:left;display:flex;flex-direction:column;gap:2px;border-left:5px solid var(--amarillo)}
+.prod .num{font-size:1.4rem}.prod small{color:var(--acero)}.prod:disabled{opacity:.5;cursor:not-allowed}
+.total{display:flex;justify-content:space-between;align-items:baseline;background:var(--tinta);color:#fff;padding:12px 16px;border-radius:6px;margin:12px 0}
+.total .num{font-size:2.3rem;color:var(--amarillo)}
+.item{display:grid;grid-template-columns:1fr 80px auto;gap:8px;align-items:center;border-bottom:1px dashed var(--linea);padding:8px 0}
+.kpis{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}.kpis div{flex:1;min-width:180px;background:var(--hoja);border-top:4px solid var(--tinta);padding:12px 16px}
+.kpis .num{display:block;font-size:2rem}
+.t{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{padding:10px 8px;border-bottom:1px solid var(--linea);text-align:left}
+th{font-size:.9rem;color:var(--acero)}.d{text-align:right;font-variant-numeric:tabular-nums}
+.sello{font-size:.85rem;font-weight:600;padding:2px 8px;border-radius:4px;background:#dcefdc}.alerta{background:#ffe1dc;color:var(--rojo)}.coti{background:#fff0bd}
+.aviso{background:#fff0bd;border-left:6px solid var(--amarillo);padding:12px 16px;font-weight:600}
+.corta{max-width:380px;margin:8vh auto}.recibo{max-width:720px;margin:auto}
+summary{cursor:pointer;font-weight:600;font-size:1.1rem}details[open] summary{margin-bottom:12px}
+@media(max-width:850px){.pos{grid-template-columns:1fr}main{padding:12px}}
+@media print{nav,form,button,.no{display:none!important}body{background:#fff}.hoja{border:0}}
+'''
 BASE='''<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ferretería</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
-<style>body{font:16px Barlow,sans-serif;margin:0;background:#eef0f2;color:#1c2730}
-nav{background:#1c2730;border-bottom:6px solid #f5b700;padding:12px;display:flex;gap:18px;flex-wrap:wrap}
-nav a{color:#fff;text-decoration:none;font-weight:600}main{padding:16px;max-width:1000px;margin:auto}
-input,select,button{font:inherit;padding:8px;margin:3px 0;border:1px solid #9aa5ad;border-radius:3px}
-button{background:#f5b700;border-color:#f5b700;font-weight:800;cursor:pointer}
-.t{overflow-x:auto}table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:7px;border-bottom:1px solid #dde;text-align:left}
-.bajo{background:#ffe1dc}.aviso{background:#fff3c4;padding:10px}@media print{nav,form,button{display:none}}</style>
-{% if session.ok %}<nav><a href="/">Vender</a><a href="/inventario">Inventario</a><a href="/historial">Ventas y cotizaciones</a><a href="/contabilidad">Contabilidad</a></nav>{% endif %}
-<main>{% for m in get_flashed_messages() %}<p class="aviso">{{m}}</p>{% endfor %}{% block c %}{% endblock %}</main>'''
+<title>Ferretería</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<style>'''+ESTILO+'''</style>
+{% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/inventario","Inventario"),("/historial","Ventas y cotizaciones"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.path==u}}">{{n}}</a>{% endfor %}</nav>{% endif %}
+<main>{% for m in get_flashed_messages() %}<p class="aviso" role="status">{{m}}</p>{% endfor %}{% block c %}{% endblock %}</main>
+<script>function buscar(i,sel){let q=i.value.toLowerCase();document.querySelectorAll(sel).forEach(e=>e.hidden=!e.textContent.toLowerCase().includes(q))}</script>'''
 CSRF='<input type="hidden" name="csrf" value="{{session.csrf}}">'
-def pag(c): return '{% extends "base" %}{% block c %}'+c.replace("@",CSRF)+'{% endblock %}'
-T={"base":BASE,
-"login.html":pag('<h1>Ingresar</h1><form method="post">@<input type="password" name="clave" placeholder="Clave" required> <button>Entrar</button></form>'),
-"venta.html":pag('''<h1>Nueva venta</h1><form method="post" action="/guardar">@
-<datalist id="p">{% for p in productos %}<option value="{{p.codigo}}">{{p.nombre}}, {{p.precio|cop}}, quedan {{p.stock}} {{p.unidad}}</option>{% endfor %}</datalist>
-<div id="l"><div><input name="codigo" list="p" placeholder="Código o nombre" autofocus> <input name="cantidad" value="1" size="6"></div></div>
-<button type="button" onclick="let n=l.firstElementChild.cloneNode(true);n.children[0].value='';l.append(n)">Agregar línea</button>
-<p><input name="cliente" placeholder="Cliente"> <input name="nit" placeholder="NIT o cédula">
-<select name="pago"><option>efectivo</option><option>transferencia</option><option value="credito">crédito</option></select>
-<label><input type="checkbox" name="retiene"> El cliente practica retención</label></p>
-<button name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button></form>'''),
-"doc.html":pag('''<h1>{{"Cotización" if d.tipo=="cotizacion" else "Venta"}} {{d.id}}</h1><p>{{d.cliente}} {{d.nit}}<br>{{d.fecha.strftime("%d/%m/%Y %H:%M")}}</p>
-<div class="t"><table><tr><th>Producto<th>Cantidad<th>Precio<th>Valor</tr>{% for l in d.lineas %}<tr><td>{{l.producto.nombre}}<td>{{l.cantidad}}<td>{{l.precio|cop}}<td>{{(l.cantidad*l.precio)|cop}}{% endfor %}</table></div>
-<p>Subtotal {{d.subtotal|cop}}<br>IVA {{d.iva|cop}}<br>Retención {{d.retencion|cop}}<br><b>Total {{d.total|cop}}</b></p>
-<button onclick="print()">Imprimir o guardar PDF</button>
-{% if d.tipo=="cotizacion" %}<form method="post" action="/doc/{{d.id}}/facturar">@<button>Convertir en venta</button></form>{% endif %}'''),
-"historial.html":pag('''<h1>Caja de hoy</h1><p>{% for k,v in hoy.items() %}{{k|capitalize}}: <b>{{v|cop}}</b><br>{% else %}Sin ventas hoy.{% endfor %}</p>
-<div class="t"><table>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}">{{d.tipo}} {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td>{{d.total|cop}}{% endfor %}</table></div>'''),
-"inventario.html":pag('''<h1>Inventario</h1><p><a href="/inventario">Todo</a>{% for s in secciones %} | <a href="?s={{s|urlencode}}">{{s}}</a>{% endfor %}</p>
-<div class="t"><table><tr><th>Código<th>Nombre<th>Sección<th>Stock<th>Precio</tr>{% for p in productos %}<tr class="{{'bajo' if p.stock<=p.minimo}}"><td>{{p.codigo}}<td>{{p.nombre}}<td>{{p.seccion}}<td>{{p.stock}} {{p.unidad}}<td>{{p.precio|cop}}{% endfor %}</table></div>
-<h2>Crear o actualizar producto</h2><form method="post">@{% for n in ["codigo","nombre","seccion","unidad","costo","precio","iva","stock","minimo"] %}<input name="{{n}}" placeholder="{{n}}"> {% endfor %}<button>Guardar producto</button></form>
-<h2>Importar CSV</h2><form method="post" enctype="multipart/form-data">@<input type="file" name="csv" accept=".csv" required> <button>Importar</button></form>'''),
-"conta.html":pag('''<h1>Contabilidad</h1><p>Utilidad acumulada: <b>{{utilidad|cop}}</b></p>
-<h2>Registrar compra o gasto</h2><form method="post" action="/movimiento">@<select name="tipo"><option>gasto</option><option>compra</option></select>
-<input name="concepto" placeholder="Concepto y proveedor" required> <input name="valor" placeholder="Valor sin IVA" required> <input name="iva" placeholder="IVA en pesos"> <input name="ret" placeholder="Retención en pesos">
-<input name="codigo" placeholder="Código (compra)"> <input name="cantidad" placeholder="Cantidad (compra)">
-<select name="pago"><option>efectivo</option><option>transferencia</option><option value="credito">crédito</option></select> <button>Registrar</button></form>
-<h2>Retención en ventas</h2><form method="post">@Porcentaje <input name="ret_pct" value="{{ajuste('ret_pct')}}" size="5"> Base mínima <input name="ret_base" value="{{ajuste('ret_base')}}"> <button>Guardar retención</button></form>
-<h2>Balance de comprobación</h2><div class="t"><table><tr><th>Cuenta<th>Débitos<th>Créditos</tr>{% for c,d,h in saldos %}<tr><td>{{c}} {{cuentas[c]}}<td>{{d|cop}}<td>{{h|cop}}{% endfor %}</table></div>
-<h2>Libro diario</h2><div class="t"><table>{% for a in asientos %}<tr><th colspan="3">{{a.fecha.strftime("%d/%m/%Y")}} {{a.concepto}}{% for m in a.movs %}<tr><td>{{m.cuenta}} {{cuentas[m.cuenta]}}<td>{{m.debito|cop}}<td>{{m.credito|cop}}{% endfor %}{% endfor %}</table></div>''')}
+def pag(c): return '{% extends "base.html" %}{% block c %}'+c.replace("@",CSRF)+'{% endblock %}'
+PAGO='<select name="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select>'
+
+VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
+<section class="hoja"><h1>Nueva venta</h1>
+<input id="q" placeholder="Buscar por nombre o código (Enter agrega el primero)" autofocus aria-label="Buscar producto">
+<div class="grid" id="g"></div>
+{% if not productos %}<p>Aún no hay productos. <a href="/inventario">Crea el primero o importa un CSV</a>.</p>{% endif %}</section>
+<aside class="hoja"><h2>Cuenta</h2><div id="carro"></div>
+<div class="total"><span>Total</span><span class="num" id="tot">$ 0</span></div><p id="det"></p>
+<div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label><label>Forma de pago''' + PAGO + '''</label></div>
+<p><label><input type="checkbox" name="retiene" id="ret"> El cliente practica retención</label></p>
+<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button></aside></form>
+<script>
+const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}}},{% endfor %}];
+const carro=document.getElementById('carro'),q=document.getElementById('q'),g=document.getElementById('g');
+let C={};
+const cop=v=>'$ '+Math.round(v).toLocaleString('es-CO');
+function el(tag,txt,cls){let e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
+function lista(){g.replaceChildren();let t=q.value.toLowerCase();
+ P.filter(p=>(p.c+' '+p.n).toLowerCase().includes(t)).slice(0,60).forEach(p=>{let b=el('button','','prod');b.type='button';
+  b.append(el('strong',p.n),el('span',cop(p.p),'num'),el('small',p.c+', quedan '+p.s+' '+p.u));b.onclick=()=>{C[p.c]=(C[p.c]||0)+1;pintar()};g.append(b)})}
+function pintar(){carro.replaceChildren();
+ for(let c in C){let p=P.find(x=>x.c===c),d=el('div','','item'),n=el('div',p.n),h=el('input',''),k=el('input',''),x=el('button','Quitar');
+  n.append(el('small',' '+cop(p.p)));h.type='hidden';h.name='codigo';h.value=c;
+  k.name='cantidad';k.value=C[c];k.inputMode='decimal';k.setAttribute('aria-label','Cantidad de '+p.n);
+  k.oninput=()=>{C[c]=k.value;sumar()};x.type='button';x.onclick=()=>{delete C[c];pintar()};
+  d.append(n,k,x,h);carro.append(d)}
+ if(!Object.keys(C).length)carro.append(el('p','Toca un producto para agregarlo.'));sumar()}
+function sumar(){let s=0,i=0;for(let c in C){let p=P.find(x=>x.c===c),b=Math.round(p.p*(parseFloat(String(C[c]).replace(',','.'))||0));s+=b;i+=Math.round(b*p.i/100)}
+ let r=document.getElementById('ret').checked&&s>={{ret_base}}?Math.round(s*{{ret_pct}}/100):0;
+ document.getElementById('tot').textContent=cop(s+i-r);
+ document.getElementById('det').textContent='Subtotal '+cop(s)+', IVA '+cop(i)+(r?', retención '+cop(r):'');
+ sessionStorage.setItem('carro',JSON.stringify(C))}
+q.oninput=lista;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();let b=g.firstElementChild;if(b){b.click();q.value='';lista()}}};
+document.getElementById('ret').onchange=sumar;
+// si el servidor devolvió un error, se recupera la cuenta
+if(document.querySelector('.aviso'))C=JSON.parse(sessionStorage.getItem('carro')||'{}');
+for(let c in C)if(!P.some(p=>p.c===c))delete C[c];
+lista();pintar();
+</script>'''
+
+DOC='''<div class="hoja recibo"><h1>{{"Cotización" if d.tipo=="cotizacion" else "Venta"}} N.º {{d.id}}</h1>
+<p><strong>{{d.cliente}}</strong> {{d.nit}}<br>{{d.fecha.strftime("%d/%m/%Y %H:%M")}}{% if d.tipo=="venta" %}, pago: {{d.pago}}{% endif %}</p>
+<div class="t"><table><tr><th>Producto<th class="d">Cantidad<th class="d">Precio<th class="d">Valor</tr>{% for l in d.lineas %}<tr><td>{{l.producto.nombre}}<td class="d">{{l.cantidad|cant}}<td class="d">{{l.precio|cop}}<td class="d">{{(l.cantidad*l.precio)|cop}}{% endfor %}</table></div>
+<p class="d">Subtotal {{d.subtotal|cop}}<br>IVA {{d.iva|cop}}<br>Retención {{d.retencion|cop}}</p>
+<div class="total"><span>Total</span><span class="num">{{d.total|cop}}</span></div>
+<button onclick="print()">Imprimir o guardar PDF</button> <a class="btn no" href="/">Nueva venta</a>
+{% if d.tipo=="cotizacion" %}<form method="post" action="/doc/{{d.id}}/facturar">@<p><button class="pri">Convertir en venta</button></p></form>{% endif %}</div>'''
+
+HIST='''<h1>Caja de hoy</h1><div class="kpis"><div>Vendido hoy<span class="num">{{hoy.values()|sum|cop}}</span></div>{% for k,v in hoy.items() %}<div>{{k|capitalize}}<span class="num">{{v|cop}}</span></div>{% endfor %}</div>
+<section class="hoja"><h2>Ventas y cotizaciones</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente, número o tipo" aria-label="Buscar documento">
+<div class="t"><table><thead><tr><th>Documento<th>Fecha<th>Cliente<th class="d">Total</tr></thead><tbody>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}"><span class="sello {{'coti' if d.tipo=='cotizacion'}}">{{'cotización' if d.tipo=='cotizacion' else 'venta'}}</span> {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}{% else %}<tr><td colspan="4">Todavía no hay ventas.{% endfor %}</tbody></table></div></section>'''
+
+INV='''<h1>Inventario</h1><div class="kpis"><div>Productos<span class="num">{{productos|length}}</span></div>
+<div>Por reponer<span class="num">{% set bajos=0 %}{% set ns=namespace(b=0,v=0) %}{% for p in productos %}{% if p.stock<=p.minimo %}{% set ns.b=ns.b+1 %}{% endif %}{% set ns.v=ns.v+p.stock*p.costo %}{% endfor %}{{ns.b}}</span></div>
+<div>Valor al costo<span class="num">{{ns.v|cop}}</span></div></div>
+<section class="hoja"><p><a class="btn {{'pri' if not sec}}" href="/inventario">Todo</a>{% for s in secciones %} <a class="btn {{'pri' if s==sec}}" href="?s={{s|urlencode}}">{{s}}</a>{% endfor %}</p>
+<input oninput="buscar(this,'tbody tr')" placeholder="Buscar producto" aria-label="Buscar producto">
+<div class="t"><table><thead><tr><th>Código<th>Nombre<th>Sección<th class="d">Stock<th class="d">Precio<th></tr></thead><tbody>{% for p in productos %}<tr><td>{{p.codigo}}<td>{{p.nombre}}<td>{{p.seccion}}<td class="d"><span class="sello {{'alerta' if p.stock<=p.minimo}}">{{p.stock|cant}} {{p.unidad}}</span><td class="d">{{p.precio|cop}}
+<td><button type="button" data-p="{{ {'codigo':p.codigo,'nombre':p.nombre,'seccion':p.seccion,'unidad':p.unidad,'costo':p.costo,'precio':p.precio,'iva':p.iva,'minimo':p.minimo}|tojson|forceescape }}" onclick="editar(this)">Editar</button>{% endfor %}</tbody></table></div></section>
+<details class="hoja" id="ed"><summary>Crear o actualizar producto</summary><form method="post" id="fp">@<div class="campos">{% for n,t in [("codigo","Código"),("nombre","Nombre"),("seccion","Sección"),("unidad","Unidad"),("costo","Costo"),("precio","Precio sin IVA"),("iva","IVA %"),("stock","Stock inicial (solo nuevos)"),("minimo","Stock mínimo")] %}<label>{{t}}<input name="{{n}}" {{'required' if n in ["codigo","nombre"]}}></label>{% endfor %}</div><button class="pri">Guardar producto</button></form></details>
+<details class="hoja"><summary>Importar desde CSV</summary><form method="post" enctype="multipart/form-data">@<div class="campos"><input type="file" name="csv" accept=".csv" required><button>Importar</button></div></form></details>
+<script>function editar(b){let f=document.getElementById('fp'),d=JSON.parse(b.dataset.p);f.reset();for(let k in d)f.elements[k].value=d[k];let e=document.getElementById('ed');e.open=true;e.scrollIntoView()}</script>'''
+
+CONTA='''<h1>Contabilidad</h1><div class="kpis"><div>Utilidad acumulada<span class="num">{{utilidad|cop}}</span></div></div>
+<section class="hoja"><h2>Registrar compra o gasto</h2><form method="post" action="/movimiento">@<div class="campos">
+<label>Tipo<select name="tipo"><option value="gasto">Gasto</option><option value="compra">Compra</option></select></label>
+<label>Concepto y proveedor<input name="concepto" required></label><label>Valor sin IVA<input name="valor" required></label><label>IVA en pesos<input name="iva"></label><label>Retención en pesos<input name="ret"></label>
+<label>Código (solo compra)<input name="codigo"></label><label>Cantidad (solo compra)<input name="cantidad"></label><label>Forma de pago''' + PAGO + '''</label></div><button class="pri">Registrar</button></form></section>
+<section class="hoja"><h2>Balance de comprobación</h2><div class="t"><table><tr><th>Cuenta<th class="d">Débitos<th class="d">Créditos</tr>{% for c,d,h in saldos %}<tr><td>{{c}} {{cuentas[c]}}<td class="d">{{d|cop}}<td class="d">{{h|cop}}{% else %}<tr><td colspan="3">Sin movimientos todavía.{% endfor %}</table></div></section>
+<details class="hoja"><summary>Libro diario</summary><div class="t"><table>{% for a in asientos %}<tr><th colspan="3">{{a.fecha.strftime("%d/%m/%Y")}} {{a.concepto}}{% for m in a.movs %}<tr><td>{{m.cuenta}} {{cuentas[m.cuenta]}}<td class="d">{{m.debito|cop}}<td class="d">{{m.credito|cop}}{% endfor %}{% endfor %}</table></div></details>
+<details class="hoja"><summary>Retención en ventas</summary><form method="post">@<div class="campos"><label>Porcentaje<input name="ret_pct" value="{{ajuste('ret_pct')}}"></label><label>Base mínima<input name="ret_base" value="{{ajuste('ret_base')}}"></label><button>Guardar retención</button></div></form></details>'''
+
+LOGIN='''<div class="hoja corta"><h1>Ferretería</h1><form method="post">@<label>Clave<input type="password" name="clave" required autofocus></label><p><button class="pri">Entrar</button></p></form></div>'''
+T={"base.html":BASE,"login.html":pag(LOGIN),"venta.html":pag(VENTA),"doc.html":pag(DOC),
+   "historial.html":pag(HIST),"inventario.html":pag(INV),"conta.html":pag(CONTA)}

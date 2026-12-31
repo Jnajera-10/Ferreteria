@@ -73,6 +73,9 @@ def error(e):
 @app.template_filter()
 def cop(v): return f"$ {round(v or 0):,}".replace(",",".")
 
+@app.template_filter()
+def cant(v): return f"{v or 0:.3f}".rstrip("0").rstrip(".")
+
 @app.route("/login",methods=["GET","POST"])
 def login():
     if request.method=="POST":
@@ -84,7 +87,8 @@ def login():
 
 @app.route("/")
 def venta():
-    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all())
+    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),
+        ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
 
 def vender(doc):
     """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
