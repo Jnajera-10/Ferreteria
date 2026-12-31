@@ -1,0 +1,196 @@
+import os, csv, io, secrets
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from flask import Flask, request, redirect, session, abort, flash, render_template
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func, update
+from jinja2 import DictLoader
+from vistas import T
+
+def ahora(): return datetime.now(ZoneInfo("America/Bogota")).replace(tzinfo=None)
+
+app = Flask(__name__)
+url = os.getenv("DATABASE_URL", "sqlite:///ferreteria.db").replace("postgres://", "postgresql://")
+app.config.update(SQLALCHEMY_DATABASE_URI=url, SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
+    SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping":True}, SESSION_COOKIE_SECURE=bool(os.getenv("RENDER")), SESSION_COOKIE_SAMESITE="Lax")
+app.jinja_loader = DictLoader(T)
+db = SQLAlchemy(app)
+C, I, S = db.Column, db.Integer, db.String
+
+class Producto(db.Model):
+    id=C(I,primary_key=True); codigo=C(S(40),unique=True,nullable=False); nombre=C(S(150),nullable=False)
+    seccion=C(S(60),default="General"); unidad=C(S(15),default="und"); costo=C(I,default=0)
+    precio=C(I,default=0); iva=C(db.Float,default=19); stock=C(db.Float,default=0); minimo=C(db.Float,default=0)
+class Doc(db.Model):  # venta o cotizacion
+    id=C(I,primary_key=True); tipo=C(S(12)); fecha=C(db.DateTime,default=ahora)
+    cliente=C(S(120)); nit=C(S(30)); pago=C(S(15)); subtotal=C(I); iva=C(I); retencion=C(I); total=C(I)
+    estado=C(S(12),default="abierta")
+    lineas=db.relationship("Linea",backref="doc")
+class Linea(db.Model):
+    id=C(I,primary_key=True); doc_id=C(db.ForeignKey("doc.id")); producto_id=C(db.ForeignKey("producto.id"))
+    cantidad=C(db.Float); precio=C(I); costo=C(I); iva=C(db.Float)
+    producto=db.relationship("Producto")
+class Asiento(db.Model):
+    id=C(I,primary_key=True); fecha=C(db.DateTime,default=ahora); concepto=C(S(200))
+    movs=db.relationship("Mov",backref="asiento")
+class Mov(db.Model):
+    id=C(I,primary_key=True); asiento_id=C(db.ForeignKey("asiento.id")); cuenta=C(S(8))
+    debito=C(I,default=0); credito=C(I,default=0)
+class Ajuste(db.Model):
+    clave=C(S(30),primary_key=True); valor=C(db.Float)
+
+CUENTAS={"1105":"Caja","1110":"Bancos","1305":"Clientes","1355":"Retención a favor","1435":"Mercancías",
+ "2205":"Proveedores","2365":"Retención por pagar","2408":"IVA","3105":"Capital","4135":"Ventas",
+ "5195":"Gastos diversos","6135":"Costo de ventas"}
+MEDIOS={"efectivo":"1105","transferencia":"1110","credito":"1305"}
+
+def ajuste(k):
+    a=db.session.get(Ajuste,k); return a.valor if a else 0
+
+def asentar(concepto, movs):
+    deb=sum(d for _,d,_ in movs); cre=sum(c for _,_,c in movs)
+    if deb!=cre: raise ValueError("El asiento no cuadra")
+    db.session.add(Asiento(concepto=concepto,movs=[Mov(cuenta=a,debito=d,credito=c) for a,d,c in movs if d or c]))
+
+def num(v, d=0):
+    try:
+        x=float(str(v).strip().replace(",",".") or d)
+    except ValueError: raise ValueError(f"Número no válido: {v}")
+    if not 0<=x<1e12: raise ValueError("Los valores no pueden ser negativos")
+    return x
+
+@app.before_request
+def seguridad():
+    session.setdefault("csrf",secrets.token_hex(16))
+    if request.method=="POST" and request.form.get("csrf")!=session["csrf"]: abort(400)
+    if request.path!="/login" and not session.get("ok"): return redirect("/login")
+
+@app.errorhandler(ValueError)
+def error(e):
+    db.session.rollback(); flash(str(e)); return redirect(request.referrer or "/")
+
+@app.template_filter()
+def cop(v): return f"$ {round(v or 0):,}".replace(",",".")
+
+@app.route("/login",methods=["GET","POST"])
+def login():
+    if request.method=="POST":
+        clave=os.getenv("ADMIN_PASSWORD")
+        if clave and secrets.compare_digest(request.form["clave"].encode(),clave.encode()):
+            session["ok"]=True; return redirect("/")
+        flash("Clave incorrecta, o falta definir ADMIN_PASSWORD")
+    return render_template("login.html")
+
+@app.route("/")
+def venta():
+    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all())
+
+def vender(doc):
+    """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
+    costo=0
+    for l in doc.lineas:
+        r=db.session.execute(update(Producto).where(Producto.id==l.producto_id,Producto.stock>=l.cantidad)
+            .values(stock=Producto.stock-l.cantidad))
+        if not r.rowcount:
+            raise ValueError(f"Stock insuficiente: {db.session.get(Producto,l.producto_id).nombre}")
+        costo+=round(l.costo*l.cantidad)
+    asentar(f"Venta {doc.id} {doc.cliente}",[(MEDIOS[doc.pago],doc.total,0),("1355",doc.retencion,0),
+        ("4135",0,doc.subtotal),("2408",0,doc.iva),("6135",costo,0),("1435",0,costo)])
+
+@app.post("/guardar")
+def guardar():
+    f=request.form; lineas=[]; sub=iva=0
+    for cod,cant in zip(f.getlist("codigo"),f.getlist("cantidad")):
+        if not cod.strip(): continue
+        p=Producto.query.filter_by(codigo=cod.strip()).first()
+        q=num(cant)
+        if not p or q<=0: raise ValueError(f"Revisa la línea del código {cod}")
+        base=round(p.precio*q); sub+=base; iva+=round(base*p.iva/100)
+        lineas.append(Linea(producto=p,producto_id=p.id,cantidad=q,precio=p.precio,costo=p.costo,iva=p.iva))
+    if not lineas: raise ValueError("Agrega al menos un producto")
+    if f["pago"] not in MEDIOS or f["tipo"] not in ("venta","cotizacion"): abort(400)
+    ret=round(sub*ajuste("ret_pct")/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
+    d=Doc(tipo=f["tipo"],cliente=f["cliente"] or "Consumidor final",nit=f["nit"],pago=f["pago"],
+          subtotal=sub,iva=iva,retencion=ret,total=sub+iva-ret,lineas=lineas)
+    db.session.add(d); db.session.flush()
+    if d.tipo=="venta": d.estado="pagada"; vender(d)
+    db.session.commit(); return redirect(f"/doc/{d.id}")
+
+@app.route("/doc/<int:i>")
+def ver(i): return render_template("doc.html",d=db.get_or_404(Doc,i))
+
+@app.post("/doc/<int:i>/facturar")
+def facturar(i):
+    # cambio condicional: evita vender dos veces la misma cotizacion
+    r=db.session.execute(update(Doc).where(Doc.id==i,Doc.tipo=="cotizacion",Doc.estado=="abierta")
+        .values(tipo="venta",estado="pagada",fecha=ahora()))
+    if not r.rowcount: raise ValueError("Esta cotización ya fue vendida")
+    vender(db.session.get(Doc,i)); db.session.commit(); return redirect(f"/doc/{i}")
+
+@app.route("/historial")
+def historial():
+    docs=Doc.query.order_by(Doc.id.desc()).limit(200).all()
+    hoy=dict(db.session.query(Doc.pago,func.sum(Doc.total)).filter(Doc.tipo=="venta",
+        Doc.fecha>=datetime.combine(ahora().date(),datetime.min.time())).group_by(Doc.pago).all())
+    return render_template("historial.html",docs=docs,hoy=hoy)
+
+def guardar_producto(f):
+    cod=(f.get("codigo") or "").strip(); nom=(f.get("nombre") or "").strip()
+    if not cod or not nom: raise ValueError("Cada producto necesita código y nombre")
+    p=Producto.query.filter_by(codigo=cod).first()
+    nuevo=not p
+    if nuevo: p=Producto(codigo=cod,stock=0); db.session.add(p)
+    p.nombre=nom; p.seccion=f.get("seccion") or "General"; p.unidad=f.get("unidad") or "und"
+    p.costo=round(num(f.get("costo") or 0)); p.precio=round(num(f.get("precio") or 0))
+    p.iva=num(f.get("iva") or 19); p.minimo=num(f.get("minimo") or 0)
+    cant=num(f.get("stock") or 0)
+    if nuevo and cant:  # inventario inicial
+        p.stock=cant; v=round(cant*p.costo); asentar(f"Inventario inicial {cod}",[("1435",v,0),("3105",0,v)])
+
+@app.route("/inventario",methods=["GET","POST"])
+def inventario():
+    if request.method=="POST":
+        archivo=request.files.get("csv")
+        if archivo and archivo.filename:
+            raw=archivo.read()
+            try: texto=raw.decode("utf-8-sig")
+            except UnicodeDecodeError: texto=raw.decode("latin-1")
+            sep=";" if texto.split("\n")[0].count(";") else ","
+            filas=list(csv.DictReader(io.StringIO(texto),delimiter=sep))
+            for fila in filas: guardar_producto({k.strip().lower():v for k,v in fila.items() if k})
+            flash(f"{len(filas)} productos importados")
+        else: guardar_producto(request.form)
+        db.session.commit(); return redirect("/inventario")
+    sec=request.args.get("s","")
+    q=Producto.query.filter_by(seccion=sec) if sec else Producto.query
+    secciones=[s for s, in db.session.query(Producto.seccion).distinct()]
+    return render_template("inventario.html",productos=q.order_by(Producto.nombre).all(),secciones=secciones,sec=sec)
+
+@app.post("/movimiento")
+def movimiento():
+    f=request.form; medio=f["pago"]
+    cuenta={"efectivo":"1105","transferencia":"1110","credito":"2205"}[medio]
+    valor=round(num(f["valor"])); iva=round(num(f.get("iva") or 0)); ret=round(num(f.get("ret") or 0))
+    if f["tipo"]=="compra":
+        p=Producto.query.filter_by(codigo=f["codigo"].strip()).first(); q=num(f.get("cantidad") or 0)
+        if not p or q<=0: raise ValueError("La compra necesita un código existente y una cantidad")
+        total_antes=p.stock+q
+        p.costo=round((p.stock*p.costo+valor)/total_antes); p.stock=total_antes; debe="1435"
+    else: debe="5195"
+    if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
+    asentar(f"{f['tipo'].title()}: {f['concepto']}",[(debe,valor,0),("2408",iva,0),(cuenta,0,valor+iva-ret),("2365",0,ret)])
+    db.session.commit(); flash("Registrado"); return redirect("/contabilidad")
+
+@app.route("/contabilidad",methods=["GET","POST"])
+def contabilidad():
+    if request.method=="POST":
+        for k in ("ret_pct","ret_base"): db.session.merge(Ajuste(clave=k,valor=num(request.form[k])))
+        db.session.commit(); flash("Retención guardada"); return redirect("/contabilidad")
+    saldos=db.session.query(Mov.cuenta,func.sum(Mov.debito),func.sum(Mov.credito)).group_by(Mov.cuenta).order_by(Mov.cuenta).all()
+    s={c:d-h for c,d,h in saldos}
+    utilidad=-s.get("4135",0)-s.get("6135",0)-s.get("5195",0)
+    return render_template("conta.html",saldos=saldos,cuentas=CUENTAS,utilidad=utilidad,ajuste=ajuste,
+        asientos=Asiento.query.order_by(Asiento.id.desc()).limit(50).all())
+
+with app.app_context(): db.create_all()
+if __name__=="__main__": app.run(debug=False)
