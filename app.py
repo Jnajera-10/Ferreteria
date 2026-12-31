@@ -122,7 +122,9 @@ def guardar():
         lineas.append(Linea(producto=p,producto_id=p.id,cantidad=q,precio=p.precio,costo=p.costo,iva=tasa))
     if not lineas: raise ValueError("Agrega al menos un producto")
     if f["pago"] not in MEDIOS or f["tipo"] not in ("venta","cotizacion"): abort(400)
-    ret=round(sub*ajuste("ret_pct")/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
+    pct=num(f.get("ret_pct") or ajuste("ret_pct"))
+    if pct>100: raise ValueError("La retención no puede pasar de 100 %")
+    ret=round(sub*pct/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
     d=Doc(tipo=f["tipo"],cliente=f["cliente"] or "Consumidor final",nit=f["nit"],pago=f["pago"],
           subtotal=sub,iva=iva,retencion=ret,total=sub+iva-ret,lineas=lineas)
     db.session.add(d); db.session.flush()

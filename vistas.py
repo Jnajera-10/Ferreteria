@@ -61,6 +61,7 @@ VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
 <div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label><label>Forma de pago''' + PAGO + '''</label></div>
 <p><label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></p>
 <p><label><input type="checkbox" name="retiene" id="ret"> El cliente practica retención</label></p>
+<p><label>Retención %<input name="ret_pct" id="pct" inputmode="decimal" value="{{ret_pct|cant}}"></label></p>
 {% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</aside></form>
 <script>
 const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}},f:{{conv.get(p.id,{})|tojson}}},{% endfor %}];
@@ -79,9 +80,9 @@ function pintar(){carro.replaceChildren();
   let um=el('select','');um.name='um';[p.u,...Object.keys(p.f)].forEach(u=>um.append(el('option',u)));um.value=M[c]||p.u;um.onchange=()=>{M[c]=um.value;sumar()};n.append(um);d.append(n,k,x,h);carro.append(d)}
  if(!Object.keys(C).length)carro.append(el('p','Toca un producto para agregarlo.'));sumar()}
 function sumar(){let s=0,i=0;for(let c in C){let p=P.find(x=>x.c===c),b=Math.round(p.p*fx(c)*(parseFloat(String(C[c]).replace(',','.'))||0));const m=document.getElementById('modo').value,t=m==='no'?0:p.i,base=m==='incluido'?Math.round(b/(1+t/100)):b;s+=base;i+=m==='incluido'?b-base:Math.round(base*t/100)}
- let r=document.getElementById('ret').checked&&s>={{ret_base}}?Math.round(s*{{ret_pct}}/100):0;
+ let r=document.getElementById('ret').checked&&s>={{ret_base}}?Math.round(s*(parseFloat(document.getElementById('pct').value.replace(',','.'))||0)/100):0;
  document.getElementById('tot').textContent=cop(s+i-r);
- document.getElementById('det').textContent='Subtotal '+cop(s)+', IVA '+cop(i)+(r?', retención '+cop(r):'');
+ document.getElementById('det').textContent='Subtotal '+cop(s)+', IVA '+cop(i)+(r?', retención '+cop(r):'')+(document.getElementById('ret').checked&&s<{{ret_base}}?'. No aplica retención: no llega a la base de '+cop({{ret_base}}):'');
  sessionStorage.setItem('carro',JSON.stringify(C))}
 q.oninput=lista;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();let b=g.firstElementChild;if(b){b.click();q.value='';lista()}}};
 document.getElementById('ret').onchange=sumar;
@@ -90,6 +91,8 @@ if(document.querySelector('.aviso'))C=JSON.parse(sessionStorage.getItem('carro')
 for(let c in C)if(!P.some(p=>p.c===c))delete C[c];
 const md=document.getElementById('modo');try{md.value=localStorage.getItem('iva')||'sumar'}catch(e){}
 md.onchange=()=>{try{localStorage.setItem('iva',md.value)}catch(e){}sumar()};
+const pc=document.getElementById('pct');try{pc.value=localStorage.getItem('pct')||pc.value}catch(e){}
+pc.oninput=()=>{try{localStorage.setItem('pct',pc.value)}catch(e){}sumar()};
 lista();pintar();
 </script>'''
 
