@@ -116,8 +116,10 @@ def guardar():
         q=num(cant)
         if not p or q<=0: raise ValueError(f"Revisa la línea del código {cod}")
         q*=factor(p.id,um)
-        base=round(p.precio*q); sub+=base; iva+=round(base*p.iva/100)
-        lineas.append(Linea(producto=p,producto_id=p.id,cantidad=q,precio=p.precio,costo=p.costo,iva=p.iva))
+        modo=f.get("modo_iva","sumar"); tasa=0 if modo=="no" else p.iva; bruto=round(p.precio*q)
+        base=round(bruto/(1+tasa/100)) if modo=="incluido" else bruto
+        sub+=base; iva+=bruto-base if modo=="incluido" else round(base*tasa/100)
+        lineas.append(Linea(producto=p,producto_id=p.id,cantidad=q,precio=p.precio,costo=p.costo,iva=tasa))
     if not lineas: raise ValueError("Agrega al menos un producto")
     if f["pago"] not in MEDIOS or f["tipo"] not in ("venta","cotizacion"): abort(400)
     ret=round(sub*ajuste("ret_pct")/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
