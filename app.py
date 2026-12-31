@@ -80,10 +80,15 @@ def cant(v): return f"{v or 0:.3f}".rstrip("0").rstrip(".")
 def login():
     if request.method=="POST":
         clave=os.getenv("ADMIN_PASSWORD")
-        if clave and secrets.compare_digest(request.form["clave"].encode(),clave.encode()):
+        usuario=os.getenv("ADMIN_USER","admin")
+        if clave and secrets.compare_digest(request.form.get("usuario","").strip().encode(),usuario.encode()) and secrets.compare_digest(request.form["clave"].encode(),clave.encode()):
             session["ok"]=True; return redirect("/panel")
-        flash("Clave incorrecta, o falta definir ADMIN_PASSWORD")
+        flash("Usuario o contraseña incorrectos, o falta definir ADMIN_PASSWORD")
     return render_template("login.html")
+
+@app.post("/salir")
+def salir():
+    session.clear(); return redirect("/login")
 
 @app.route("/")
 def venta():

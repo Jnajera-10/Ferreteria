@@ -147,7 +147,7 @@ MOVS='''<h1>Ingresos y egresos</h1>
 <script>const tipo=document.getElementById('tipo');function ver(){document.querySelectorAll('.cp').forEach(e=>e.hidden=tipo.value!=='compra')}tipo.onchange=ver;ver()</script>'''
 
 LOGIN='''<div class="acceso"><div class="marca"><h1>Ferretería</h1><p>Ventas, cotizaciones, inventario y contabilidad.</p></div>
-<form method="post">@<h2>Ingresar al sistema</h2><label for="clave">Clave</label><input type="password" name="clave" id="clave" required autofocus autocomplete="current-password">
-<label class="ver"><input type="checkbox" onchange="clave.type=this.checked?'text':'password'"> Mostrar clave</label><button class="pri">Entrar</button></form></div>'''
+<form method="post">@<h2>Ingresar al sistema</h2><label for="usuario">Usuario</label><input name="usuario" id="usuario" required autofocus autocomplete="username"><label for="clave">Contraseña</label><input type="password" name="clave" id="clave" required autocomplete="current-password">
+<label class="ver"><input type="checkbox" onchange="clave.type=this.checked?'text':'password'"> Mostrar contraseña</label><button class="pri">Entrar</button></form></div>'''
 T={"base.html":BASE,"login.html":pag(LOGIN),"venta.html":pag(VENTA),"doc.html":pag(DOC),
    "historial.html":pag(HIST),"cotizaciones.html":pag(COTI),"movimientos.html":pag(MOVS),"inventario.html":pag(INV),"conta.html":pag(CONTA)}
