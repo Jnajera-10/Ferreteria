@@ -81,14 +81,14 @@ def login():
     if request.method=="POST":
         clave=os.getenv("ADMIN_PASSWORD")
         if clave and secrets.compare_digest(request.form["clave"].encode(),clave.encode()):
-            session["ok"]=True; return redirect("/")
+            session["ok"]=True; return redirect("/panel")
         flash("Clave incorrecta, o falta definir ADMIN_PASSWORD")
     return render_template("login.html")
 
 @app.route("/")
 def venta():
     return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),
-        ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
+        conv=conversiones(),ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
 
 def vender(doc):
     """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
@@ -105,11 +105,12 @@ def vender(doc):
 @app.post("/guardar")
 def guardar():
     f=request.form; lineas=[]; sub=iva=0
-    for cod,cant in zip(f.getlist("codigo"),f.getlist("cantidad")):
+    for cod,cant,um in zip(f.getlist("codigo"),f.getlist("cantidad"),f.getlist("um")):
         if not cod.strip(): continue
         p=Producto.query.filter_by(codigo=cod.strip()).first()
         q=num(cant)
         if not p or q<=0: raise ValueError(f"Revisa la línea del código {cod}")
+        q*=factor(p.id,um)
         base=round(p.precio*q); sub+=base; iva+=round(base*p.iva/100)
         lineas.append(Linea(producto=p,producto_id=p.id,cantidad=q,precio=p.precio,costo=p.costo,iva=p.iva))
     if not lineas: raise ValueError("Agrega al menos un producto")
@@ -188,7 +189,9 @@ def movimiento():
     if tipo=="compra":
         p=Producto.query.filter_by(codigo=(f.get("codigo") or "").strip()).first(); q=num(f.get("cantidad") or 0)
         if not p or q<=0: raise ValueError("La compra necesita un producto y una cantidad")
+        q*=factor(p.id,f.get("um"))
         total=p.stock+q
+        db.session.add(Kardex(producto_id=p.id,cantidad=q,valor=valor))
         p.costo=round((p.stock*p.costo+valor)/total); p.stock=total
         concepto+=f" ({q:g} {p.unidad} de {p.nombre})"
     if tipo=="ingreso":
@@ -230,5 +233,8 @@ def contabilidad():
     return render_template("conta.html",saldos=saldos,cuentas=CUENTAS,utilidad=utilidad,ajuste=ajuste,
         asientos=Asiento.query.order_by(Asiento.id.desc()).limit(50).all())
 
-with app.app_context(): db.create_all()
+import vistas_extra
+from extra import montar
+sembrar=montar(globals())
+with app.app_context(): db.create_all(); sembrar()
 if __name__=="__main__": app.run(debug=False)

@@ -62,9 +62,9 @@ VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
 <p><label><input type="checkbox" name="retiene" id="ret"> El cliente practica retención</label></p>
 {% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</aside></form>
 <script>
-const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}}},{% endfor %}];
+const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}},f:{{conv.get(p.id,{})|tojson}}},{% endfor %}];
 const carro=document.getElementById('carro'),q=document.getElementById('q'),g=document.getElementById('g');
-let C={};
+let C={},M={};const fx=c=>P.find(x=>x.c===c).f[M[c]]||1;
 const cop=v=>'$ '+Math.round(v).toLocaleString('es-CO');
 function el(tag,txt,cls){let e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
 function lista(){g.replaceChildren();let t=q.value.toLowerCase();
@@ -75,9 +75,9 @@ function pintar(){carro.replaceChildren();
   n.append(el('small',' '+cop(p.p)));h.type='hidden';h.name='codigo';h.value=c;
   k.name='cantidad';k.value=C[c];k.inputMode='decimal';k.setAttribute('aria-label','Cantidad de '+p.n);
   k.oninput=()=>{C[c]=k.value;sumar()};x.type='button';x.onclick=()=>{delete C[c];pintar()};
-  d.append(n,k,x,h);carro.append(d)}
+  let um=el('select','');um.name='um';[p.u,...Object.keys(p.f)].forEach(u=>um.append(el('option',u)));um.value=M[c]||p.u;um.onchange=()=>{M[c]=um.value;sumar()};n.append(um);d.append(n,k,x,h);carro.append(d)}
  if(!Object.keys(C).length)carro.append(el('p','Toca un producto para agregarlo.'));sumar()}
-function sumar(){let s=0,i=0;for(let c in C){let p=P.find(x=>x.c===c),b=Math.round(p.p*(parseFloat(String(C[c]).replace(',','.'))||0));s+=b;i+=Math.round(b*p.i/100)}
+function sumar(){let s=0,i=0;for(let c in C){let p=P.find(x=>x.c===c),b=Math.round(p.p*fx(c)*(parseFloat(String(C[c]).replace(',','.'))||0));s+=b;i+=Math.round(b*p.i/100)}
  let r=document.getElementById('ret').checked&&s>={{ret_base}}?Math.round(s*{{ret_pct}}/100):0;
  document.getElementById('tot').textContent=cop(s+i-r);
  document.getElementById('det').textContent='Subtotal '+cop(s)+', IVA '+cop(i)+(r?', retención '+cop(r):'');
@@ -138,7 +138,7 @@ MOVS='''<h1>Ingresos y egresos</h1>
 <section class="hoja"><h2>Registrar movimiento</h2><form method="post" action="/movimiento">@<div class="campos">
 <label>Tipo<select name="tipo" id="tipo"><option value="gasto">Egreso: gasto</option><option value="compra">Egreso: compra de materiales</option><option value="ingreso">Ingreso</option></select></label>
 <label>Concepto<input name="concepto" required placeholder="Ej.: arriendo, proveedor, flete"></label><label>Valor sin IVA<input name="valor" inputmode="numeric" required></label>
-<label class="cp">Producto<select name="codigo"><option value="">Elige un producto</option>{% for p in productos %}<option value="{{p.codigo}}">{{p.nombre}} ({{p.codigo}})</option>{% endfor %}</select></label>
+<label class="cp">Unidad de compra<select name="um"><option value="">Unidad base</option>{% for u in UM %}<option>{{u}}</option>{% endfor %}</select></label><label class="cp">Producto<select name="codigo"><option value="">Elige un producto</option>{% for p in productos %}<option value="{{p.codigo}}">{{p.nombre}} ({{p.codigo}})</option>{% endfor %}</select></label>
 <label class="cp">Cantidad<input name="cantidad" inputmode="decimal"></label>
 <label>Forma de pago'''+PAGO+'''</label><label>IVA en pesos<input name="iva" placeholder="Opcional"></label><label>Retención en pesos<input name="ret" placeholder="Opcional"></label></div>
 <p>La compra de materiales suma al inventario. Si el producto no existe, <a href="/inventario">créalo primero</a> con stock en 0.</p><button class="pri">Registrar movimiento</button></form></section>
