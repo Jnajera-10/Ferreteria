@@ -32,13 +32,19 @@ th{font-size:.9rem;color:var(--acero)}.d{text-align:right;font-variant-numeric:t
 .aviso{background:#fff0bd;border-left:6px solid var(--amarillo);padding:12px 16px;font-weight:600}
 .corta{max-width:380px;margin:8vh auto}.recibo{max-width:720px;margin:auto}
 summary{cursor:pointer;font-weight:600;font-size:1.1rem}details[open] summary{margin-bottom:12px}
+.acceso{display:grid;grid-template-columns:1fr 1fr;max-width:820px;margin:10vh auto;background:var(--hoja);border-radius:12px;overflow:hidden;box-shadow:0 20px 50px #17243033}
+.marca{background:var(--tinta);color:#fff;padding:48px 32px;display:flex;flex-direction:column;justify-content:flex-end;min-height:380px;border-bottom:14px solid var(--amarillo)}
+.marca h1{font-size:3.4rem;line-height:1;margin:0;color:var(--amarillo)}
+.acceso form{padding:48px 32px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.acceso button{padding:14px}.ver{display:flex;gap:8px;align-items:center}
+@media(max-width:650px){.acceso{grid-template-columns:1fr;margin:0 auto}.marca{min-height:180px;padding:24px}}
 @media(max-width:850px){.pos{grid-template-columns:1fr}main{padding:12px}}
 @media print{nav,form,button,.no{display:none!important}body{background:#fff}.hoja{border:0}}
 '''
 BASE='''<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ferretería</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
 <style>'''+ESTILO+'''</style>
-{% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/inventario","Inventario"),("/historial","Ventas y cotizaciones"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.path==u}}">{{n}}</a>{% endfor %}</nav>{% endif %}
+{% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/cotizaciones","Cotizaciones"),("/inventario","Inventario"),("/historial","Ventas"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.full_path.rstrip('?')==u or (u=='/cotizaciones' and request.args.get('cotizar'))}}">{{n}}</a>{% endfor %}</nav>{% endif %}
 <main>{% for m in get_flashed_messages() %}<p class="aviso" role="status">{{m}}</p>{% endfor %}{% block c %}{% endblock %}</main>
 <script>function buscar(i,sel){let q=i.value.toLowerCase();document.querySelectorAll(sel).forEach(e=>e.hidden=!e.textContent.toLowerCase().includes(q))}</script>'''
 CSRF='<input type="hidden" name="csrf" value="{{session.csrf}}">'
@@ -46,7 +52,7 @@ def pag(c): return '{% extends "base.html" %}{% block c %}'+c.replace("@",CSRF)+
 PAGO='<select name="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select>'
 
 VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
-<section class="hoja"><h1>Nueva venta</h1>
+<section class="hoja"><h1>{{"Nueva cotización" if request.args.get("cotizar") else "Nueva venta"}}</h1>
 <input id="q" placeholder="Buscar por nombre o código (Enter agrega el primero)" autofocus aria-label="Buscar producto">
 <div class="grid" id="g"></div>
 {% if not productos %}<p>Aún no hay productos. <a href="/inventario">Crea el primero o importa un CSV</a>.</p>{% endif %}</section>
@@ -54,7 +60,7 @@ VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
 <div class="total"><span>Total</span><span class="num" id="tot">$ 0</span></div><p id="det"></p>
 <div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label><label>Forma de pago''' + PAGO + '''</label></div>
 <p><label><input type="checkbox" name="retiene" id="ret"> El cliente practica retención</label></p>
-<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button></aside></form>
+{% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</aside></form>
 <script>
 const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}}},{% endfor %}];
 const carro=document.getElementById('carro'),q=document.getElementById('q'),g=document.getElementById('g');
@@ -93,7 +99,7 @@ DOC='''<div class="hoja recibo"><h1>{{"Cotización" if d.tipo=="cotizacion" else
 {% if d.tipo=="cotizacion" %}<form method="post" action="/doc/{{d.id}}/facturar">@<p><button class="pri">Convertir en venta</button></p></form>{% endif %}</div>'''
 
 HIST='''<h1>Caja de hoy</h1><div class="kpis"><div>Vendido hoy<span class="num">{{hoy.values()|sum|cop}}</span></div>{% for k,v in hoy.items() %}<div>{{k|capitalize}}<span class="num">{{v|cop}}</span></div>{% endfor %}</div>
-<section class="hoja"><h2>Ventas y cotizaciones</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente, número o tipo" aria-label="Buscar documento">
+<section class="hoja"><h2>Ventas</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente, número o tipo" aria-label="Buscar documento">
 <div class="t"><table><thead><tr><th>Documento<th>Fecha<th>Cliente<th class="d">Total</tr></thead><tbody>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}"><span class="sello {{'coti' if d.tipo=='cotizacion'}}">{{'cotización' if d.tipo=='cotizacion' else 'venta'}}</span> {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}{% else %}<tr><td colspan="4">Todavía no hay ventas.{% endfor %}</tbody></table></div></section>'''
 
 INV='''<h1>Inventario</h1><div class="kpis"><div>Productos<span class="num">{{productos|length}}</span></div>
@@ -116,6 +122,12 @@ CONTA='''<h1>Contabilidad</h1><div class="kpis"><div>Utilidad acumulada<span cla
 <details class="hoja"><summary>Libro diario</summary><div class="t"><table>{% for a in asientos %}<tr><th colspan="3">{{a.fecha.strftime("%d/%m/%Y")}} {{a.concepto}}{% for m in a.movs %}<tr><td>{{m.cuenta}} {{cuentas[m.cuenta]}}<td class="d">{{m.debito|cop}}<td class="d">{{m.credito|cop}}{% endfor %}{% endfor %}</table></div></details>
 <details class="hoja"><summary>Retención en ventas</summary><form method="post">@<div class="campos"><label>Porcentaje<input name="ret_pct" value="{{ajuste('ret_pct')}}"></label><label>Base mínima<input name="ret_base" value="{{ajuste('ret_base')}}"></label><button>Guardar retención</button></div></form></details>'''
 
-LOGIN='''<div class="hoja corta"><h1>Ferretería</h1><form method="post">@<label>Clave<input type="password" name="clave" required autofocus></label><p><button class="pri">Entrar</button></p></form></div>'''
+COTI='''<h1>Cotizaciones</h1><p><a class="btn pri" href="/?cotizar=1">Nueva cotización</a></p>
+<section class="hoja"><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente o número" aria-label="Buscar cotización">
+<div class="t"><table><thead><tr><th>N.º<th>Fecha<th>Cliente<th class="d">Total<th></tr></thead><tbody>{% for d in docs %}<tr><td>{{d.id}}<td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}<td><a class="btn" href="/doc/{{d.id}}">Abrir</a>{% else %}<tr><td colspan="5">No hay cotizaciones pendientes. Crea una con el botón Nueva cotización.{% endfor %}</tbody></table></div></section>'''
+
+LOGIN='''<div class="acceso"><div class="marca"><h1>Ferretería</h1><p>Ventas, cotizaciones, inventario y contabilidad.</p></div>
+<form method="post">@<h2>Ingresar al sistema</h2><label for="clave">Clave</label><input type="password" name="clave" id="clave" required autofocus autocomplete="current-password">
+<label class="ver"><input type="checkbox" onchange="clave.type=this.checked?'text':'password'"> Mostrar clave</label><button class="pri">Entrar</button></form></div>'''
 T={"base.html":BASE,"login.html":pag(LOGIN),"venta.html":pag(VENTA),"doc.html":pag(DOC),
-   "historial.html":pag(HIST),"inventario.html":pag(INV),"conta.html":pag(CONTA)}
+   "historial.html":pag(HIST),"cotizaciones.html":pag(COTI),"inventario.html":pag(INV),"conta.html":pag(CONTA)}

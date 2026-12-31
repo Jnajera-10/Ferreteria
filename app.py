@@ -132,9 +132,14 @@ def facturar(i):
     if not r.rowcount: raise ValueError("Esta cotización ya fue vendida")
     vender(db.session.get(Doc,i)); db.session.commit(); return redirect(f"/doc/{i}")
 
+@app.route("/cotizaciones")
+def cotizaciones():
+    docs=Doc.query.filter_by(tipo="cotizacion").order_by(Doc.id.desc()).limit(200).all()
+    return render_template("cotizaciones.html",docs=docs)
+
 @app.route("/historial")
 def historial():
-    docs=Doc.query.order_by(Doc.id.desc()).limit(200).all()
+    docs=Doc.query.filter_by(tipo="venta").order_by(Doc.id.desc()).limit(200).all()
     hoy=dict(db.session.query(Doc.pago,func.sum(Doc.total)).filter(Doc.tipo=="venta",
         Doc.fecha>=datetime.combine(ahora().date(),datetime.min.time())).group_by(Doc.pago).all())
     return render_template("historial.html",docs=docs,hoy=hoy)
