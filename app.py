@@ -10,7 +10,8 @@ from vistas import T
 def ahora(): return datetime.now(ZoneInfo("America/Bogota")).replace(tzinfo=None)
 
 app = Flask(__name__)
-url = os.getenv("DATABASE_URL", "sqlite:///ferreteria.db").replace("postgres://", "postgresql://")
+url = os.getenv("DATABASE_URL", "sqlite:///ferreteria.db").strip()
+url = url.replace("postgres://", "postgresql://").replace("postgresql://", "postgresql+psycopg2://")
 app.config.update(SQLALCHEMY_DATABASE_URI=url, SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
     SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping":True}, SESSION_COOKIE_SECURE=bool(os.getenv("RENDER")), SESSION_COOKIE_SAMESITE="Lax")
 app.jinja_loader = DictLoader(T)
