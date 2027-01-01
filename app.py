@@ -3,7 +3,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, request, redirect, session, abort, flash, render_template
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func, update
+from sqlalchemy import func, update, delete
 from jinja2 import DictLoader
 from vistas import T
 
@@ -141,6 +141,28 @@ def facturar(i):
         .values(tipo="venta",estado="pagada",fecha=ahora()))
     if not r.rowcount: raise ValueError("Esta cotización ya fue vendida")
     vender(db.session.get(Doc,i)); db.session.commit(); return redirect(f"/doc/{i}")
+
+@app.post("/doc/<int:i>/borrar")
+def borrar(i):
+    d=db.session.get(Doc,i,with_for_update=True)
+    if not d: abort(404)
+    venta=d.tipo=="venta"
+    if venta and app.jinja_env.globals["notas_de"](i):
+        raise ValueError("Esta venta tiene notas crédito o débito y no se puede borrar")
+    lineas=[(l.producto_id,l.cantidad) for l in d.lineas]
+    # si otra petición ya la borró, no se devuelve el stock dos veces
+    if db.session.execute(delete(Linea).where(Linea.doc_id==i)).rowcount!=len(lineas):
+        raise ValueError("Este documento ya fue borrado")
+    if venta:
+        for pid,q in lineas:
+            db.session.execute(update(Producto).where(Producto.id==pid).values(stock=Producto.stock+q))
+        for a in Asiento.query.filter_by(concepto=f"Venta {i} {d.cliente}"):
+            db.session.execute(delete(Mov).where(Mov.asiento_id==a.id))
+            db.session.execute(delete(Asiento).where(Asiento.id==a.id))
+    db.session.execute(delete(Doc).where(Doc.id==i))
+    db.session.commit()
+    flash(f"Venta {i} borrada: el inventario y la contabilidad quedaron revertidos" if venta else f"Cotización {i} borrada")
+    return redirect("/historial" if venta else "/cotizaciones")
 
 @app.route("/cotizaciones")
 def cotizaciones():

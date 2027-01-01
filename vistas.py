@@ -106,7 +106,7 @@ DOC='''<div class="hoja recibo"><h1>{{"Cotización" if d.tipo=="cotizacion" else
 
 HIST='''<h1>Caja de hoy</h1><div class="kpis"><div>Vendido hoy<span class="num">{{hoy.values()|sum|cop}}</span></div>{% for k,v in hoy.items() %}<div>{{k|capitalize}}<span class="num">{{v|cop}}</span></div>{% endfor %}</div>
 <section class="hoja"><h2>Ventas</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente, número o tipo" aria-label="Buscar documento">
-<div class="t"><table><thead><tr><th>Documento<th>Fecha<th>Cliente<th class="d">Total</tr></thead><tbody>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}"><span class="sello {{'coti' if d.tipo=='cotizacion'}}">{{'cotización' if d.tipo=='cotizacion' else 'venta'}}</span> {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}{% else %}<tr><td colspan="4">Todavía no hay ventas.{% endfor %}</tbody></table></div></section>'''
+<div class="t"><table><thead><tr><th>Documento<th>Fecha<th>Cliente<th class="d">Total<th></tr></thead><tbody>{% for d in docs %}<tr><td><a href="/doc/{{d.id}}"><span class="sello {{'coti' if d.tipo=='cotizacion'}}">{{'cotización' if d.tipo=='cotizacion' else 'venta'}}</span> {{d.id}}</a><td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}<td><form method="post" action="/doc/{{d.id}}/borrar" onsubmit="return confirm('¿Borrar la venta {{d.id}}? Los productos vuelven al inventario. No se puede deshacer.')">@<button>Borrar</button></form>{% else %}<tr><td colspan="5">Todavía no hay ventas.{% endfor %}</tbody></table></div></section>'''
 
 INV='''<h1>Inventario</h1><div class="kpis"><div>Productos<span class="num">{{grupos|sum(attribute='productos',start=[])|length}}</span></div>
 <div>Secciones<span class="num">{{grupos|length}}</span></div><div>Por reponer<span class="num">{{grupos|sum(attribute='bajos')}}</span></div>
@@ -136,7 +136,7 @@ CONTA='''<h1>Contabilidad</h1><div class="kpis"><div>Utilidad acumulada<span cla
 
 COTI='''<h1>Cotizaciones</h1><p><a class="btn pri" href="/?cotizar=1">Nueva cotización</a></p>
 <section class="hoja"><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente o número" aria-label="Buscar cotización">
-<div class="t"><table><thead><tr><th>N.º<th>Fecha<th>Cliente<th class="d">Total<th></tr></thead><tbody>{% for d in docs %}<tr><td>{{d.id}}<td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}<td><a class="btn" href="/doc/{{d.id}}">Abrir</a>{% else %}<tr><td colspan="5">No hay cotizaciones pendientes. Crea una con el botón Nueva cotización.{% endfor %}</tbody></table></div></section>'''
+<div class="t"><table><thead><tr><th>N.º<th>Fecha<th>Cliente<th class="d">Total<th></tr></thead><tbody>{% for d in docs %}<tr><td>{{d.id}}<td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td class="d">{{d.total|cop}}<td><a class="btn" href="/doc/{{d.id}}">Abrir</a> <form method="post" action="/doc/{{d.id}}/borrar" style="display:inline" onsubmit="return confirm('¿Borrar la cotización {{d.id}}? No se puede deshacer.')">@<button>Borrar</button></form>{% else %}<tr><td colspan="5">No hay cotizaciones pendientes. Crea una con el botón Nueva cotización.{% endfor %}</tbody></table></div></section>'''
 
 MOVS='''<h1>Ingresos y egresos</h1>
 <form method="get" class="campos"><label>Mes<input type="month" name="mes" value="{{mes}}" onchange="this.form.submit()"></label></form>
