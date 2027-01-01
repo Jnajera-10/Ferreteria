@@ -246,5 +246,6 @@ import vistas_extra
 from extra import montar
 sembrar=montar(globals())
 from notas import montar_notas; montar_notas(globals())
+from reportes import montar_reportes; montar_reportes(globals())
 with app.app_context(): db.create_all(); sembrar()
 if __name__=="__main__": app.run(debug=False)
