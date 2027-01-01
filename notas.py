@@ -55,10 +55,22 @@ def montar_notas(g):
         g["asentar"](f"Nota {tipo} {codigo(n)} venta {i}",movs)
         db.session.commit(); return red(f"/nota/{n.id}")
 
+    @app.route("/devoluciones")
+    def devoluciones():
+        ventas=[]
+        for d in Doc.query.filter_by(tipo="venta").order_by(Doc.id.desc()).limit(200):
+            ya=devueltas(d.id)
+            if any(l.cantidad-ya.get(l.id,0)>1e-9 for l in d.lineas): ventas.append(d)
+        hechas=[(n,json.loads(n.detalle or "[]")) for n in Nota.query.filter_by(tipo="credito").order_by(Nota.id.desc()).limit(200)]
+        return rt("devoluciones.html",ventas=ventas,hechas=hechas)
+
     @app.route("/nota/<int:i>")
     def ver_nota(i):
         n=db.get_or_404(Nota,i); return rt("ver_nota.html",n=n,d=db.session.get(Doc,n.doc_id),det=json.loads(n.detalle or "[]"))
 
+T["devoluciones.html"]=pag('''<h1>Devoluciones</h1>
+<section class="hoja t"><h2>Hacer una devolución</h2><p>Busca la venta y pulsa Devolver.</p><table class="dt"><thead><tr><th>Venta<th>Fecha<th>Cliente<th>Productos<th>Total<th></tr></thead><tbody>{% for d in ventas %}<tr><td>{{d.id}}<td>{{d.fecha.strftime("%d/%m/%Y")}}<td>{{d.cliente}}<td>{% for l in d.lineas %}{{l.producto.nombre}}{{", " if not loop.last}}{% endfor %}<td class="d">{{d.total|cop}}<td><a class="btn" href="/doc/{{d.id}}/nota">Devolver</a>{% endfor %}</tbody></table>{% if not ventas %}<p>No hay ventas con productos por devolver.</p>{% endif %}</section>
+<section class="hoja t"><h2>Devoluciones y descuentos hechos</h2><table class="dt"><thead><tr><th>Nota<th>Fecha<th>Venta<th>Productos devueltos<th>Motivo<th>Total</tr></thead><tbody>{% for n,det in hechas %}<tr><td><a href="/nota/{{n.id}}">{{codigo_nota(n)}}</a><td>{{n.fecha.strftime("%d/%m/%Y")}}<td><a href="/doc/{{n.doc_id}}">{{n.doc_id}}</a><td>{% for x in det %}{{x.cant|cant}} × {{x.nombre}}{{", " if not loop.last}}{% else %}Solo dinero{% endfor %}<td>{{n.motivo}}<td class="d">{{n.total|cop}}{% endfor %}</tbody></table>{% if not hechas %}<p>Todavía no hay devoluciones.</p>{% endif %}</section>''')
 T["nota.html"]=pag('''<h1>Nota sobre la venta {{d.id}}</h1><form method="post" class="hoja">@<div class="campos">
 <label>Tipo<select name="tipo" id="tn" onchange="dv.hidden=dv.disabled=this.value!='credito'"><option value="credito">Crédito (devolución o descuento)</option><option value="debito">Débito (cobro adicional)</option></select></label>
 <label>Motivo<input name="motivo" required></label><label>Devolución o cobro por<select name="medio">{% for k in ["efectivo","transferencia","credito"] %}<option value="{{k}}" {{"selected" if d.pago==k}}>{{k|capitalize}}</option>{% endfor %}</select></label></div>
