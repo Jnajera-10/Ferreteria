@@ -174,4 +174,5 @@ def montar(g):
     def sembrar():
         if not P.query.first() and os.path.exists("datos.csv"):
             with open("datos.csv","rb") as a: importar(leer("datos.csv",a.read()),float(os.getenv("MARGEN","30")))
+    g.update(leer_archivo=leer,numero=numero,importar_filas=lambda f,m:importar(f,m))
     return sembrar

@@ -355,6 +355,7 @@ from reportes import montar_reportes; montar_reportes(globals())
 from fotos import montar_fotos; montar_fotos(globals())
 from cuentas import montar_cuentas; montar_cuentas(globals())
 from mas import montar_mas; montar_mas(globals())
+from importar import montar_importar; montar_importar(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 def actualizar_base():
