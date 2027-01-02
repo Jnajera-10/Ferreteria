@@ -20,7 +20,7 @@ import re
 MENU="".join(f'<small>{g}</small>'+"".join(f'<a href="{u}" class="{{{{\'on\' if request.path==\'{u}\'}}}}">{n}</a>' for u,n in l) for g,l in [
  ("General",[("/panel","Panel")]),("Ventas",[("/","Vender"),("/cotizaciones","Cotizaciones"),("/historial","Historial de ventas"),("/devoluciones","Devoluciones")]),
  ("Inventario",[("/productos","Productos"),("/categorias","Categorías")]),("Finanzas",[("/movimientos","Ingresos y egresos"),("/contabilidad","Contabilidad")])])
-NAV='{% if session.ok %}<nav><b>Ferretería</b>'+MENU+'<form method="post" action="/salir"><input type="hidden" name="csrf" value="{{session.csrf}}"><button>Cerrar sesión</button></form></nav>{% endif %}'
+NAV='{% if session.ok %}<nav><b>Torniveloce</b>'+MENU+'<form method="post" action="/salir"><input type="hidden" name="csrf" value="{{session.csrf}}"><button>Cerrar sesión</button></form></nav>{% endif %}'
 T["base.html"]=re.sub(r"\{% if session\.ok %\}<nav>.*?</nav>\{% endif %\}",lambda m:NAV,T["base.html"],count=1,flags=re.S)
 T["base.html"]=T["base.html"]+'''<style>@media(min-width:851px){body>nav{position:fixed;inset:0 auto 0 0;width:210px;flex-direction:column;flex-wrap:nowrap;align-items:stretch;border:0}body>nav~main{margin-left:210px}}
 .graf{display:flex;gap:4px;height:150px;margin-bottom:20px}.graf div{flex:1;display:flex;align-items:flex-end;position:relative}.graf i{flex:1;background:var(--amarillo)}.graf i+i{background:var(--tinta)}.graf small{position:absolute;bottom:-20px}.dos{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}th{cursor:pointer}nav small{opacity:.6;font-weight:600;padding:12px 14px 2px}nav form{margin-top:auto}fieldset{border:0;border-top:2px solid var(--linea);margin:0 0 12px;padding:8px 0}legend{font-weight:800;padding-right:10px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}@media(max-width:850px){nav small{display:none}}</style>
@@ -40,7 +40,7 @@ b.onclick=()=>{p=!p;try{localStorage.setItem('menu',p?'1':'0')}catch(e){}ver()};
 
 # Factura y cotización
 import os,json
-EMP="".join("{%% set %s=%s %%}"%(k,json.dumps(os.getenv(v,d))) for k,v,d in [("emp","EMPRESA_NOMBRE","Ferretería"),("enit","EMPRESA_NIT",""),("edir","EMPRESA_DIRECCION",""),("etel","EMPRESA_TELEFONO",""),("mail","EMPRESA_CORREO","")])
+EMP="".join("{%% set %s=%s %%}"%(k,json.dumps(os.getenv(v,d)).replace("@","\\u0040")) for k,v,d in [("emp","EMPRESA_NOMBRE","Torniveloce SAS"),("enit","EMPRESA_NIT","901594364-2"),("edir","EMPRESA_DIRECCION","Calle 36 # 44-32 Lc B-36, Centro Comercial Continental"),("etel","EMPRESA_TELEFONO","3218983616"),("mail","EMPRESA_CORREO","Torniveloce@gmail.com")])
 T["doc.html"]=pag(EMP+'''{% set cot=d.tipo=="cotizacion" %}<article class="hoja fac">
 <header><div><h1>{{emp}}</h1>{% if enit %}NIT {{enit}}<br>{% endif %}{% for x in [edir,etel,mail] if x %}{{x}}<br>{% endfor %}</div>
 <div class="num-doc"><h2>{{"Cotización" if cot else "Comprobante de venta"}}</h2><b>{{"COT" if cot else "VTA"}}-{{"%06d"|format(d.id)}}</b><br>Fecha: {{d.fecha.strftime("%d/%m/%Y %H:%M")}}</div></header>

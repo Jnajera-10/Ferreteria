@@ -42,7 +42,7 @@ summary{cursor:pointer;font-weight:600;font-size:1.1rem}details[open] summary{ma
 @media print{nav,form,button,.no{display:none!important}body{background:#fff}.hoja{border:0}}
 '''
 BASE='''<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ferretería</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
+<title>Torniveloce SAS</title><link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;800&family=Barlow+Condensed:wght@600;800&display=swap" rel="stylesheet">
 <style>'''+ESTILO+'''</style>
 {% if session.ok %}<nav><b>Ferretería</b>{% for u,n in [("/","Vender"),("/cotizaciones","Cotizaciones"),("/inventario","Inventario"),("/historial","Ventas"),("/movimientos","Ingresos y egresos"),("/contabilidad","Contabilidad")] %}<a href="{{u}}" class="{{'on' if request.full_path.rstrip('?')==u or (u=='/movimientos' and request.path==u) or (u=='/cotizaciones' and request.args.get('cotizar'))}}">{{n}}</a>{% endfor %}</nav>{% endif %}
 <main>{% for m in get_flashed_messages() %}<p class="aviso" role="status">{{m}}</p>{% endfor %}{% block c %}{% endblock %}</main>
@@ -152,7 +152,7 @@ MOVS='''<h1>Ingresos y egresos</h1>
 <div class="t"><table><thead><tr><th>Fecha<th>Tipo<th>Concepto<th>Pago<th class="d">Valor</tr></thead><tbody>{% for m in filas %}<tr><td>{{m.fecha.strftime("%d/%m/%Y")}}<td><span class="sello {{'alerta' if not m.entra}}">{{'Ingreso' if m.entra else 'Egreso'}}</span><td>{{m.concepto}}<td>{{m.medio}}<td class="d">{{m.valor|cop}}{% else %}<tr><td colspan="5">No hay movimientos en este mes.{% endfor %}</tbody></table></div></section>
 <script>const tipo=document.getElementById('tipo');function ver(){document.querySelectorAll('.cp').forEach(e=>e.hidden=tipo.value!=='compra')}tipo.onchange=ver;ver()</script>'''
 
-LOGIN='''<div class="acceso"><div class="marca"><h1>Ferretería</h1><p>Ventas, cotizaciones, inventario y contabilidad.</p></div>
+LOGIN='''<div class="acceso"><div class="marca"><h1>Torniveloce SAS</h1><p>Ventas, cotizaciones, inventario y contabilidad.</p></div>
 <form method="post">@<h2>Ingresar al sistema</h2><label for="usuario">Usuario</label><input name="usuario" id="usuario" required autofocus autocomplete="username"><label for="clave">Contraseña</label><input type="password" name="clave" id="clave" required autocomplete="current-password">
 <label class="ver"><input type="checkbox" onchange="clave.type=this.checked?'text':'password'"> Mostrar contraseña</label><button class="pri">Entrar</button></form></div>'''
 T={"base.html":BASE,"login.html":pag(LOGIN),"venta.html":pag(VENTA),"doc.html":pag(DOC),
