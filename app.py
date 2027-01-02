@@ -1,9 +1,10 @@
-import os, csv, io, secrets
+import os, csv, io, secrets, re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from flask import Flask, request, redirect, session, abort, flash, render_template, g
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func, update, delete
+from sqlalchemy import func, update, delete, event
+from sqlalchemy.exc import DataError
 from jinja2 import DictLoader
 from werkzeug.security import check_password_hash
 from vistas import T
@@ -66,11 +67,27 @@ def num(v, d=0):
     if not 0<=x<1e12: raise ValueError("Los valores no pueden ser negativos")
     return x
 
+def pesos(v, d=0):
+    """Dinero escrito en Colombia: 15.000 o 1.500.000,50"""
+    t=str(v).replace("$","").replace(" ","")
+    if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?",t): t=t.replace(".","")
+    return num(t,d)
+
 @app.before_request
 def seguridad():
     session.setdefault("csrf",secrets.token_hex(16))
     if request.method=="POST" and request.form.get("csrf")!=session["csrf"]: abort(400)
     if request.path!="/login" and not request.path.startswith("/static/") and not session.get("ok"): return redirect("/login")
+
+@event.listens_for(db.session,"before_flush")
+def recortar(s,*_):
+    for o in list(s.new)+list(s.dirty):
+        for c in o.__table__.columns:
+            n=getattr(c.type,"length",None); v=getattr(o,c.key,None)
+            if n and isinstance(v,str) and len(v)>n: setattr(o,c.key,v[:n])
+
+@app.errorhandler(DataError)
+def dato_grande(e): return error(ValueError("Un valor es demasiado grande o demasiado largo"))
 
 @app.errorhandler(ValueError)
 def error(e):
@@ -150,7 +167,9 @@ def facturar(i):
     r=db.session.execute(update(Doc).where(Doc.id==i,Doc.tipo=="cotizacion",Doc.estado=="abierta")
         .values(tipo="venta",estado="pagada",fecha=ahora()))
     if not r.rowcount: raise ValueError("Esta cotización ya fue vendida")
-    vender(db.session.get(Doc,i)); db.session.commit(); return redirect(f"/doc/{i}")
+    d=db.session.get(Doc,i)
+    for l in d.lineas: l.costo=l.producto.costo
+    vender(d); db.session.commit(); return redirect(f"/doc/{i}")
 
 @app.post("/doc/<int:i>/borrar")
 def borrar(i):
@@ -189,12 +208,13 @@ def historial():
 def guardar_producto(f):
     cod=(f.get("codigo") or "").strip(); nom=(f.get("nombre") or "").strip()
     if not cod or not nom: raise ValueError("Cada producto necesita código y nombre")
+    if len(cod)>40: raise ValueError("El código no puede pasar de 40 letras")
     p=Producto.query.filter_by(codigo=cod).first()
     nuevo=not p
     if nuevo: p=Producto(codigo=cod,stock=0); db.session.add(p)
     p.nombre=nom; p.seccion=f.get("seccion") or "General"; p.unidad=f.get("unidad") or "und"
-    if nuevo or session.get("rol")=="admin": p.costo=round(num(f.get("costo") or 0))  # el trabajador solo pone costo al crear
-    p.precio=round(num(f.get("precio") or 0))
+    if nuevo or session.get("rol")=="admin": p.costo=round(pesos(f.get("costo") or 0))  # el trabajador solo pone costo al crear
+    p.precio=round(pesos(f.get("precio") or 0))
     p.iva=num(f.get("iva") or 19); p.minimo=num(f.get("minimo") or 0)
     cant=num(f.get("stock") or 0)
     if nuevo and cant:  # inventario inicial
@@ -221,14 +241,25 @@ def inventario():
         g["productos"].append(p); g["bajos"]+=p.stock<=p.minimo; g["valor"]+=p.stock*p.costo
     return render_template("inventario.html",grupos=[grupos[k] for k in sorted(grupos)])
 
+def saldo(cuenta):
+    return db.session.query(func.coalesce(func.sum(Mov.debito-Mov.credito),0)).filter(Mov.cuenta==cuenta).scalar()
+
 @app.post("/movimiento")
 def movimiento():
     f=request.form; medio=f["pago"]; tipo=f["tipo"]
-    if tipo not in ("ingreso","gasto","compra") or medio not in MEDIOS: abort(400)
-    if tipo=="ingreso" and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos")
-    valor=round(num(f["valor"])); iva=round(num(f.get("iva") or 0)); ret=round(num(f.get("ret") or 0))
+    if tipo not in ("ingreso","gasto","compra","cobro","pago") or medio not in MEDIOS: abort(400)
+    if tipo in ("ingreso","cobro","pago") and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos, abonos y pagos")
+    valor=round(pesos(f["valor"])); iva=round(pesos(f.get("iva") or 0)); ret=round(pesos(f.get("ret") or 0))
     if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
     concepto=f["concepto"].strip()
+    if tipo in ("cobro","pago"):
+        if medio=="credito": raise ValueError("Un abono o pago se hace en efectivo o transferencia")
+        cuenta="1305" if tipo=="cobro" else "2205"
+        debe=saldo(cuenta) if tipo=="cobro" else -saldo(cuenta)
+        if valor>debe: raise ValueError(f"El valor supera el saldo pendiente: {cop(debe)}")
+        movs=[(MEDIOS[medio],valor,0),(cuenta,0,valor)] if tipo=="cobro" else [(cuenta,valor,0),(MEDIOS[medio],0,valor)]
+        asentar(f"{'Abono de cliente' if tipo=='cobro' else 'Pago a proveedor'}: {concepto}"[:200],movs)
+        db.session.commit(); flash("Registrado"); return redirect("/movimientos")
     if tipo=="compra":
         p=Producto.query.filter_by(codigo=(f.get("codigo") or "").strip()).first(); q=num(f.get("cantidad") or 0)
         if not p or q<=0: raise ValueError("La compra necesita un producto y una cantidad")
@@ -254,21 +285,22 @@ def movimientos():
     filas=[]; ingresos=egresos=0
     for x in Asiento.query.filter(Asiento.fecha>=ini,Asiento.fecha<fin).order_by(Asiento.id.desc()):
         if x.concepto.startswith("Inventario inicial"): continue
-        entra=any(m.cuenta in ("4135","4295") for m in x.movs)
-        cuentas=("1105","1110","1305") if entra else ("1105","1110","2205")
-        dinero=[m for m in x.movs if m.cuenta in cuentas]
-        valor=sum(m.debito if entra else m.credito for m in dinero)
-        if entra: ingresos+=valor
-        else: egresos+=valor
-        medio={"1105":"Efectivo","1110":"Transferencia"}.get(dinero[0].cuenta,"Crédito") if dinero else ""
+        neto=lambda *c:sum(m.debito-m.credito for m in x.movs if m.cuenta in c)
+        caja=neto("1105","1110")
+        if caja:
+            entra=caja>0; valor=abs(caja); medio="Efectivo" if neto("1105") else "Transferencia"
+            if entra: ingresos+=valor
+            else: egresos+=valor
+        else:  # a credito: se muestra, pero todavia no entra ni sale dinero
+            cli=neto("1305"); entra=cli>0; valor=abs(cli or neto("2205")); medio="Crédito"
         filas.append({"fecha":x.fecha,"concepto":x.concepto,"entra":entra,"valor":valor,"medio":medio})
-    return render_template("movimientos.html",filas=filas,ingresos=ingresos,egresos=egresos,mes=ini.strftime("%Y-%m"),
+    return render_template("movimientos.html",cobrar=saldo("1305"),pagar=-saldo("2205"),filas=filas,ingresos=ingresos,egresos=egresos,mes=ini.strftime("%Y-%m"),
         productos=Producto.query.order_by(Producto.nombre).all())
 
 @app.route("/contabilidad",methods=["GET","POST"])
 def contabilidad():
     if request.method=="POST":
-        for k in ("ret_pct","ret_base"): db.session.merge(Ajuste(clave=k,valor=num(request.form[k])))
+        for k in ("ret_pct","ret_base"): db.session.merge(Ajuste(clave=k,valor=(pesos if k=="ret_base" else num)(request.form[k])))
         db.session.commit(); flash("Retención guardada"); return redirect("/contabilidad")
     saldos=db.session.query(Mov.cuenta,func.sum(Mov.debito),func.sum(Mov.credito)).group_by(Mov.cuenta).order_by(Mov.cuenta).all()
     s={c:d-h for c,d,h in saldos}

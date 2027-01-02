@@ -38,7 +38,7 @@ def montar_notas(g):
                 det.append(dict(linea=l.id,nombre=l.producto.nombre,cant=q,valor=base))
                 db.session.execute(g["update"](P).where(P.id==l.producto_id).values(stock=P.stock+q))
                 db.session.add(g["Kardex"](producto_id=l.producto_id,cantidad=q,valor=0))
-        valor=round(num(f.get("valor") or 0))
+        valor=round(g["pesos"](f.get("valor") or 0))
         if valor:
             tasa=num(f.get("tasa") or 0)
             if tasa>100: raise ValueError("Revisa el porcentaje de IVA")

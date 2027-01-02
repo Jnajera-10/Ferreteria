@@ -94,7 +94,7 @@ def montar(g):
     def leer(nombre,raw):
         if nombre.lower().endswith(".xlsx"):
             from openpyxl import load_workbook
-            filas=[["" if v is None else str(v) for v in r] for r in load_workbook(io.BytesIO(raw),read_only=True,data_only=True).active.values]
+            filas=[["" if v is None else f"{v:.2f}" if isinstance(v,float) else str(v) for v in r] for r in load_workbook(io.BytesIO(raw),read_only=True,data_only=True).active.values]
         else:
             try: t=raw.decode("utf-8-sig")
             except UnicodeDecodeError: t=raw.decode("latin-1")
@@ -103,8 +103,12 @@ def montar(g):
         return [dict(zip(cab,r)) for r in filas[1:]]
     def dinero(v):
         v=str(v or "").replace("$","").strip()
+        if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?",v): v=v.replace(".","")
         if re.fullmatch(r"-?\d{1,3}(,\d{3})*(\.\d+)?",v): v=v.replace(",","")
         try: return float(v.replace(",","."))
+        except ValueError: return None
+    def num_cant(v):  # en cantidades el punto es decimal
+        try: return float(str(v).replace(",",""))
         except ValueError: return None
     def importar(filas,margen):
         cats={}
@@ -118,7 +122,7 @@ def montar(g):
             cod=(r.get("artículo") or r.get("codigo") or r.get("código") or "").strip()[:40]
             nom=(r.get("descripción") or r.get("nombre") or "").strip()[:150]
             if not cod or not nom or cod in hay: continue
-            q=dinero(r.get("cant.",r.get("stock"))); costo=dinero(r.get("valor unitario",r.get("costo"))) or 0
+            q=num_cant(r.get("cant.",r.get("stock"))); costo=dinero(r.get("valor unitario",r.get("costo"))) or 0
             venta=dinero(r.get("precio")) or costo*(1+margen/100)
             malo=q is None or not 0<=q<1e6
             p=P(codigo=cod,nombre=nom,costo=round(costo),precio=round(venta),stock=0 if malo else q,unidad=r.get("unidad") or "und")

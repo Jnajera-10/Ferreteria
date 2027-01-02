@@ -152,3 +152,6 @@ T["base.html"]+='''<style>@media screen{.v2{align-items:start}.v2 .prod.sin{opac
 
 # Al imprimir solo sale el documento
 T["base.html"]+='<style>@media print{.fondo,.cerrar,#ir{display:none!important}body{background:#fff}}</style>'
+
+# Evita registrar dos veces al pulsar repetido
+T["base.html"]+='''<script>(()=>{let ya=false;document.addEventListener('submit',e=>{if(e.defaultPrevented||e.target.method!=='post'||e.target.id==='f')return;if(ya)e.preventDefault();ya=true});addEventListener('pageshow',()=>{ya=false})})()</script>'''

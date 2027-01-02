@@ -63,6 +63,10 @@ def montar_usuarios(g):
         t=T["movimientos.html"]; a,z=t.index(ini),t.index(fin)
         T["movimientos.html"]=t[:a]+ADM+t[a:z]+'{% endif %}'+t[z:]
     ocultar("movimientos.html",'<option value="ingreso">Ingreso</option>')
+    extra='<option value="cobro">Abono de un cliente (venta a crédito)</option><option value="pago">Pago a un proveedor</option>'
+    marca='<option value="ingreso">Ingreso</option>'
+    T["movimientos.html"]=T["movimientos.html"].replace(marca,marca+extra).replace('<section class="hoja"><h2>Registrar movimiento',
+        ADM+'<p class="hoja">Te deben por ventas a crédito: <b>{{cobrar|cop}}</b>. Debes a proveedores: <b>{{pagar|cop}}</b>.</p>{% endif %}<section class="hoja"><h2>Registrar movimiento')
     T["movimientos.html"]=T["movimientos.html"].replace('href="/inventario"','href="/producto"')
     T["prods.html"]=re.sub(r'<details class="hoja"><summary>Importar.*?</details>',lambda m:ADM+m[0]+'{% endif %}',T["prods.html"],flags=re.S)
 
