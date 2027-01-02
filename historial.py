@@ -33,6 +33,9 @@ def montar_historial(g):
             except ValueError: pass
         raise ValueError(f"fecha no válida: {txt(v,20) or 'vacía'}")
 
+    def llave(sec,r): return "|".join(txt(r.get(x),60) for x,*_ in SEC[sec][2] if x!="clave")[:200]
+    g["llave"]=llave
+    g["ya_importado"]=lambda sec,n: Historico.query.filter_by(tipo=sec,numero=n).first() is not None
     def cargar(sec,filas,cm):
         def plata(v,obligatorio=False):
             if not txt(v):
@@ -51,9 +54,9 @@ def montar_historial(g):
             try:
                 with db.session.begin_nested():  # un registro con error no daña los demás
                     if not k: raise ValueError("falta el número")
-                    llave=k if sec in ("ventas","cotizaciones","contabilidad") else "|".join(txt(r.get(x),60) for x,*_ in SEC[sec][2] if x!="clave")[:200]
-                    if sec=="usuarios": llave=txt(r.get("usuario"),40)
-                    if sec!="usuarios" and Historico.query.filter_by(tipo=sec,numero=llave).first(): repetidos+=1; continue
+                    numero=k if sec in ("ventas","cotizaciones","contabilidad") else g["llave"](sec,r)
+                    if sec=="usuarios": numero=txt(r.get("usuario"),40)
+                    if sec!="usuarios" and Historico.query.filter_by(tipo=sec,numero=numero).first(): repetidos+=1; continue
                     doc_id=None; f=fecha(r.get("fecha")) if sec!="usuarios" else None
                     if sec in ("ventas","cotizaciones"):
                         total=iva=0; lineas=[]
@@ -99,12 +102,12 @@ def montar_historial(g):
                         db.session.add(As(fecha=f,concepto=(txt(r.get("concepto"))+" (importado)")[-200:],movs=[Mov(cuenta=a,debito=x,credito=y) for a,x,y in movs]))
                     elif sec=="usuarios":
                         clave=txt(r.get("clave"),100); rol=txt(r.get("rol"),12).lower() or "trabajador"
-                        if not llave or len(clave)<6 or rol not in ("admin","trabajador"): raise ValueError("revisa usuario, clave (mínimo 6) y rol")
-                        if U.query.filter_by(usuario=llave).first() or llave=="admin": repetidos+=1; continue
-                        db.session.add(U(usuario=llave,clave=generate_password_hash(clave),rol=rol))
+                        if not numero or len(clave)<6 or rol not in ("admin","trabajador"): raise ValueError("revisa usuario, clave (mínimo 6) y rol")
+                        if U.query.filter_by(usuario=numero).first() or numero=="admin": repetidos+=1; continue
+                        db.session.add(U(usuario=numero,clave=generate_password_hash(clave),rol=rol))
                     else:
                         db.session.add(Aud(fecha=f,usuario=txt(r.get("usuario"),40),accion=("Importado: "+txt(r.get("accion")))[:60],detalle=txt(r.get("detalle"),1000)))
-                    if sec!="usuarios": db.session.add(Historico(tipo=sec,numero=llave,doc_id=doc_id))
+                    if sec!="usuarios": db.session.add(Historico(tipo=sec,numero=numero,doc_id=doc_id))
                     nuevos+=1
             except ValueError as e: errores.append(str(e))
         db.session.commit()
