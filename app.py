@@ -169,11 +169,14 @@ def ver(i): return render_template("doc.html",d=db.get_or_404(Doc,i))
 
 @app.post("/doc/<int:i>/facturar")
 def facturar(i):
+    pago=request.form.get("pago")
+    if pago and pago not in MEDIOS: abort(400)
     # cambio condicional: evita vender dos veces la misma cotizacion
     r=db.session.execute(update(Doc).where(Doc.id==i,Doc.tipo=="cotizacion",Doc.estado=="abierta")
         .values(tipo="venta",estado="pagada",fecha=ahora()))
     if not r.rowcount: raise ValueError("Esta cotización ya fue vendida")
     d=db.session.get(Doc,i)
+    if pago: d.pago=pago
     for l in d.lineas: l.costo=l.producto.costo
     vender(d); db.session.commit(); return redirect(f"/doc/{i}")
 
