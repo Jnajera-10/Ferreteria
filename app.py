@@ -133,7 +133,7 @@ def editar(i):
     carro={}
     for l in d.lineas: carro[l.producto.codigo]=round(carro.get(l.producto.codigo,0)+l.cantidad,6)
     incluido=sum(round(l.precio*l.cantidad) for l in d.lineas)==d.subtotal+d.iva
-    ed=dict(id=d.id,cliente=d.cliente,nit=d.nit or "",pago=d.pago,carro=carro,modo="no" if not any(l.iva for l in d.lineas) else "incluido" if incluido else "sumar",
+    ed=dict(id=d.id,dias=dias_vigencia(d.id),cliente=d.cliente,nit=d.nit or "",pago=d.pago,carro=carro,modo="no" if not any(l.iva for l in d.lineas) else "incluido" if incluido else "sumar",
         pct=round(d.retencion*100/d.subtotal,3) if d.retencion else 0)
     return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),conv=conversiones(),ed=ed,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
 
@@ -179,6 +179,7 @@ def guardar():
         d.lineas=lineas
     else: d=Doc(lineas=lineas,**datos); db.session.add(d)
     db.session.flush()
+    if d.tipo=="cotizacion": guardar_vigencia(d.id,f.get("vigencia"))
     if d.tipo=="venta": d.estado="pagada"; vender(d)
     db.session.commit(); return redirect(f"/doc/{d.id}")
 

@@ -58,6 +58,7 @@ VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
 {% if not productos %}<p>Aún no hay productos. <a href="/producto">Crea el primero</a>.</p>{% endif %}</section>
 <aside class="hoja" id="cuenta"><div class="cab"><h2>Cuenta</h2><button type="button" id="vaciar">Vaciar</button></div><div id="carro"></div>
 <div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label>
+<label>Vigencia de cotización (días)<input name="vigencia" type="number" min="1" max="365" value="{{ed.dias if ed else 15}}"></label>
 <label>Forma de pago<select name="pago" id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select></label>
 <label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></div>
 <div class="reten"><label class="chk"><input type="checkbox" name="retiene" id="ret"> El cliente me hace retención en la fuente</label>

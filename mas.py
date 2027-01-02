@@ -10,6 +10,16 @@ def montar_mas(g):
         id=C(I,primary_key=True); nombre=C(S(100),nullable=False); nit=C(S(30)); telefono=C(S(30))
     class CtaProv(db.Model):  # positivo: le debemos; negativo: pago
         id=C(I,primary_key=True); fecha=C(db.DateTime,default=g["ahora"]); prov_id=C(I,index=True); valor=C(I); concepto=C(S(200))
+    class Vigencia(db.Model):
+        doc_id=C(I,primary_key=True); dias=C(I)
+    def dias_vigencia(i):
+        x=db.session.get(Vigencia,i); return x.dias if x else 15
+    def guardar_vigencia(i,texto):
+        n=num(texto or 15)
+        if n!=int(n) or not 1<=n<=365: raise ValueError("La vigencia debe ser un número de días entre 1 y 365")
+        db.session.merge(Vigencia(doc_id=i,dias=int(n)))
+    g["guardar_vigencia"]=guardar_vigencia; g["dias_vigencia"]=dias_vigencia
+    app.jinja_env.globals["dias_vigencia"]=dias_vigencia
     def modelo(n): return next(m.class_ for m in db.Model.registry.mappers if m.class_.__name__==n)
     def debe(i): return db.session.query(db.func.coalesce(db.func.sum(CtaProv.valor),0)).filter(CtaProv.prov_id==i).scalar()
     def ctaprov(f,tipo,medio,valor,total):
@@ -75,7 +85,7 @@ def montar_mas(g):
     def mensaje(d):
         l="\n".join(f"- {g['cant'](x.cantidad)} {x.producto.unidad} {x.producto.nombre}: {cop(x.cantidad*x.precio)}" for x in d.lineas)
         extra=(f"\nIVA: {cop(d.iva)}" if d.iva else "")+(f"\nRetención: -{cop(d.retencion)}" if d.retencion else "")
-        return f"Hola {d.cliente}, esta es su cotización COT-{d.id:06d} de Torniveloce SAS:\n{l}\nSubtotal: {cop(d.subtotal)}{extra}\n*Total: {cop(d.total)}*\nVálida por 15 días."
+        return f"Hola {d.cliente}, esta es su cotización COT-{d.id:06d} de Torniveloce SAS:\n{l}\nSubtotal: {cop(d.subtotal)}{extra}\n*Total: {cop(d.total)}*\nVálida por {dias_vigencia(d.id)} día(s)."
     app.jinja_env.globals["mensaje"]=mensaje
 
 def wa(texto,tel,boton):
