@@ -52,7 +52,7 @@ def pag(c): return '{% extends "base.html" %}{% block c %}'+c.replace("@",CSRF)+
 PAGO='<select name="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select>'
 
 VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
-<section class="hoja"><h1>{{"Nueva cotización" if request.args.get("cotizar") else "Nueva venta"}}</h1>
+<section class="hoja"><h1>{{"Editar cotización "~ed.id if ed else "Nueva cotización" if request.args.get("cotizar") else "Nueva venta"}}</h1>{% if ed %}<input type="hidden" name="editar" value="{{ed.id}}">{% endif %}
 <input id="q" placeholder="Buscar por nombre o código (Enter agrega el primero)" autofocus aria-label="Buscar producto">
 <div class="grid" id="g"></div><p id="mas"></p>
 {% if not productos %}<p>Aún no hay productos. <a href="/producto">Crea el primero</a>.</p>{% endif %}</section>
@@ -65,11 +65,11 @@ VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
 <table class="resumen"><tr><td>Subtotal<td class="d" id="sub"><tr><td>IVA<td class="d" id="iva"><tr id="fret" hidden><td>Retención<td class="d" id="vret"></table>
 <div class="total"><span>Total a pagar</span><span class="num" id="tot">$ 0</span></div>
 <div id="efectivo"><label>Efectivo recibido<input id="rec" inputmode="numeric" placeholder="Opcional, para calcular el cambio"></label><p id="cambio" aria-live="polite"></p></div>
-<div class="acciones">{% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button><button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</div></aside>
+<div class="acciones">{% if ed or request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button><button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</div></aside>
 <button type="button" id="ir" hidden></button></form>
 <script>
 const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}},f:{{conv.get(p.id,{})|tojson}}},{% endfor %}];
-const $=id=>document.getElementById(id),carro=$('carro'),q=$('q'),g=$('g'),COTIZA={{(request.args.get("cotizar")|default("",true)|length>0)|tojson}},BASE={{ret_base}};
+const $=id=>document.getElementById(id),carro=$('carro'),q=$('q'),g=$('g'),COTIZA={{(true if ed or request.args.get("cotizar") else false)|tojson}},BASE={{ret_base}};
 let C={},M={},total=0;
 const prod=c=>P.find(x=>x.c===c),fx=c=>prod(c).f[M[c]]||1;
 const num=v=>parseFloat(String(v).replace(',','.'))||0;
@@ -112,6 +112,8 @@ if(document.querySelector('.aviso'))C=JSON.parse(sessionStorage.getItem('carro')
 for(const c in C)if(!prod(c))delete C[c];
 const md=$('modo');try{md.value=localStorage.getItem('iva')||'sumar'}catch(e){}
 md.onchange=()=>{try{localStorage.setItem('iva',md.value)}catch(e){}sumar()};
+const ED={{ed|tojson}};
+if(ED&&!document.querySelector('.aviso')){C=ED.carro;const e=$('f').elements;e.cliente.value=ED.cliente;e.nit.value=ED.nit;e.pago.value=ED.pago;md.value=ED.modo;if(ED.pct){$('ret').checked=true;$('pct').value=ED.pct}}
 lista();pintar();
 </script>'''
 

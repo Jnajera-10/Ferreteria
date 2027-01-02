@@ -4,7 +4,7 @@ from flask import g as ctx
 from werkzeug.security import generate_password_hash
 from vistas import T,pag
 
-SOLO_ADMIN=("/reportes","/contabilidad","/auditoria","/usuarios","/inventario","/importar")
+SOLO_ADMIN=("/reportes","/contabilidad","/auditoria","/usuarios","/inventario","/importar","/proveedores","/precios")
 ADM='{% if session.rol=="admin" %}'
 
 def montar_usuarios(g):

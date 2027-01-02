@@ -124,7 +124,18 @@ def salir():
 @app.route("/")
 def venta():
     return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),
-        conv=conversiones(),ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
+        conv=conversiones(),ed=None,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
+
+@app.route("/doc/<int:i>/editar")
+def editar(i):
+    d=db.get_or_404(Doc,i)
+    if d.tipo!="cotizacion": raise ValueError("Solo se pueden editar cotizaciones")
+    carro={}
+    for l in d.lineas: carro[l.producto.codigo]=round(carro.get(l.producto.codigo,0)+l.cantidad,6)
+    incluido=sum(round(l.precio*l.cantidad) for l in d.lineas)==d.subtotal+d.iva
+    ed=dict(id=d.id,cliente=d.cliente,nit=d.nit or "",pago=d.pago,carro=carro,modo="no" if not any(l.iva for l in d.lineas) else "incluido" if incluido else "sumar",
+        pct=round(d.retencion*100/d.subtotal,3) if d.retencion else 0)
+    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),conv=conversiones(),ed=ed,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
 
 def vender(doc):
     """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
@@ -158,9 +169,16 @@ def guardar():
     pct=num(f.get("ret_pct") or ajuste("ret_pct"))
     if pct>100: raise ValueError("La retención no puede pasar de 100 %")
     ret=round(sub*pct/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
-    d=Doc(tipo=f["tipo"],cliente=f["cliente"] or "Consumidor final",nit=f["nit"],pago=f["pago"],
-          subtotal=sub,iva=iva,retencion=ret,total=sub+iva-ret,lineas=lineas)
-    db.session.add(d); db.session.flush()
+    datos=dict(tipo=f["tipo"],cliente=f["cliente"] or "Consumidor final",nit=f["nit"],pago=f["pago"],
+          subtotal=sub,iva=iva,retencion=ret,total=sub+iva-ret)
+    if f.get("editar"):
+        d=db.session.get(Doc,int(f["editar"]),with_for_update=True)
+        if not d or d.tipo!="cotizacion" or f["tipo"]!="cotizacion": raise ValueError("Esa cotización ya no se puede editar")
+        db.session.execute(delete(Linea).where(Linea.doc_id==d.id)); db.session.expire(d,["lineas"])
+        for k,v in dict(datos,fecha=ahora()).items(): setattr(d,k,v)
+        d.lineas=lineas
+    else: d=Doc(lineas=lineas,**datos); db.session.add(d)
+    db.session.flush()
     if d.tipo=="venta": d.estado="pagada"; vender(d)
     db.session.commit(); return redirect(f"/doc/{d.id}")
 
@@ -267,6 +285,7 @@ def movimiento():
         if medio=="credito": raise ValueError("Un pago se hace en efectivo o transferencia")
         debe=-saldo("2205")
         if valor>debe: raise ValueError(f"El valor supera el saldo pendiente: {cop(debe)}")
+        ctaprov(f,tipo,medio,valor,valor)
         asentar(f"Pago a proveedor: {concepto}"[:200],[("2205",valor,0),(MEDIOS[medio],0,valor)])
         db.session.commit(); flash("Registrado"); return redirect("/movimientos")
     if tipo=="compra":
@@ -282,6 +301,7 @@ def movimiento():
     else:
         salida="2205" if medio=="credito" else MEDIOS[medio]
         movs=[("1435" if tipo=="compra" else "5195",valor,0),("2408",iva,0),(salida,0,valor+iva-ret),("2365",0,ret)]
+    ctaprov(f,tipo,medio,valor,valor+iva-ret)
     asentar(f"{tipo.title()}: {concepto}"[:200],movs)
     db.session.commit(); flash(f"{tipo.title()} registrado" if tipo!="compra" else "Compra registrada")
     return redirect("/movimientos")
@@ -324,6 +344,7 @@ from notas import montar_notas; montar_notas(globals())
 from reportes import montar_reportes; montar_reportes(globals())
 from fotos import montar_fotos; montar_fotos(globals())
 from cuentas import montar_cuentas; montar_cuentas(globals())
+from mas import montar_mas; montar_mas(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 with app.app_context(): db.create_all(); sembrar()
