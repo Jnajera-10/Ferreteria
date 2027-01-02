@@ -62,7 +62,7 @@ def montar(g):
             mesv=sum(v for d,v in plata.items() if d>=mes.date()),cobrar=g["saldo"]("1305"),
             valor=sum(p.stock*p.costo for p in ps),compras=sum(x.valor for x in Kardex.query.filter(Kardex.fecha>=mes,Kardex.valor>0)),
             total=len(ps),bajos=bajos,agot=agot,bien=len(ps)-bajos-agot,reponer=reponer,top=top,
-            ultimas=D.query.filter_by(tipo="venta").order_by(D.id.desc()).limit(6).all())
+            ultimas=D.query.filter_by(tipo="venta").order_by(D.fecha.desc()).limit(6).all())
 
     @app.route("/categorias",methods=["GET","POST"])
     def categorias():

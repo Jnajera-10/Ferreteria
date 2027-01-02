@@ -5,7 +5,7 @@ from vistas import T,pag
 ACCIONES={"guardar":"Venta o cotización","facturar":"Cotización convertida en venta","borrar":"Borrado","nota":"Nota crédito o débito",
  "movimiento":"Ingreso, gasto o compra","producto":"Producto","inventario":"Producto (inventario)","categorias":"Categorías",
  "importar":"Importación de productos","fotos":"Fotos","usuarios":"Usuarios","contabilidad":"Retención","cuentas":"Abono de cliente","login":"Inicio de sesión","salir":"Cierre de sesión","caja":"Cierre de caja","precios":"Cambio de precios","proveedores":"Proveedor","editar":"Cotización editada"}
-OCULTOS=("csrf","clave")
+OCULTOS=("csrf","clave","datos","fuera")
 
 def montar_auditoria(g):
     app,db,A,U,Doc,P,req,ses,rt=[g[k] for k in ("app","db","Auditoria","Usuario","Doc","Producto","request","session","render_template")]

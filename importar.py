@@ -22,6 +22,7 @@ def montar_importar(g):
 
     def aplicar(sec,filas,cm,actualizar,margen):
         num=g["numero"]; nuevos=cambiados=0; errores=[]
+        if sec not in ("productos","clientes","proveedores","categorias","movimientos"): return g["cargar_historial"](sec,filas,cm)
         if sec=="productos":
             crear=[]
             for r in filas:
@@ -84,6 +85,8 @@ def montar_importar(g):
             filas=[{k:r[i] for k,i in col.items()} for n,r in enumerate(d["filas"]) if n not in fuera]
             if not filas: raise ValueError("No seleccionaste ninguna fila")
             nuevos,cambiados,errores=aplicar(sec,filas,d["cm"],bool(f.get("actualizar")),g["num"](f.get("margen") or 30))
+            if sec not in ("productos","clientes","proveedores","categorias","movimientos"):
+                flash(f"{nuevos} registros importados, {cambiados} ya existían"+(f". {len(errores)} con error: {errores[0]}" if errores else "")); return red(volver)
             flash(f"{nuevos} nuevos, {cambiados} actualizados, {len(filas)-nuevos-cambiados if len(filas)>nuevos+cambiados else 0} omitidos"+(f". {len(errores)} con error: {errores[0]}" if errores else ""))
             return red(volver)
         if req.method=="POST":
@@ -107,7 +110,7 @@ def montar_importar(g):
 <input type="hidden" name="datos" value="{{datos|tojson|forceescape}}"><input type="hidden" name="fuera" id="fuera">
 <section class="hoja"><h2>1. Qué datos van</h2><div class="campos">{% for k,n,ob,o in campos %}<label>{{n}}{{" *" if ob}}<select name="c_{{k}}"><option value="">No importar</option>{% for c in datos.cab %}<option value="{{loop.index0}}" {{"selected" if auto[k]==loop.index0}}>Columna: {{c}}</option>{% endfor %}</select></label>{% endfor %}
 {% if sec=="productos" %}<label>Margen si no hay precio (%)<input name="margen" value="30"></label>{% endif %}</div>
-{% if sec!="movimientos" %}<label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar los que ya existen{% if sec=="productos" %} (nombre, precio, IVA y mínimo; no cambia cantidad ni costo){% endif %}</label>{% endif %}</section>
+{% if sec in ["productos","clientes","proveedores","categorias"] %}<label class="chk"><input type="checkbox" name="actualizar" value="1"> Actualizar los que ya existen{% if sec=="productos" %} (nombre, precio, IVA y mínimo; no cambia cantidad ni costo){% endif %}</label>{% endif %}</section>
 <section class="hoja t"><h2>2. Qué filas van ({{datos.filas|length}})</h2><div style="max-height:420px;overflow:auto"><table><tr><th><input type="checkbox" checked aria-label="Marcar todas" onchange="document.querySelectorAll('.fila').forEach(c=>c.checked=this.checked)">{% for c in datos.cab %}<th>{{c}}{% endfor %}{% for r in datos.filas %}<tr><td><input type="checkbox" class="fila" checked aria-label="Fila {{loop.index}}">{% for v in r %}<td>{{v}}{% endfor %}{% endfor %}</table></div></section>
 <p><button class="pri">Importar lo seleccionado</button> <a class="btn" href="/importar-csv/{{sec}}">Cambiar archivo</a></p></form>{% endif %}<p><a href="{{volver}}">Volver</a></p>''')
     pagina={"/productos":"prods.html","/clientes":"clientes.html","/proveedores":"prov.html","/categorias":"cats.html","/movimientos":"movimientos.html"}

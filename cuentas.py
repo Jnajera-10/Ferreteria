@@ -19,7 +19,7 @@ def montar_cuentas(g):
             ajustes[n.doc_id]=ajustes.get(n.doc_id,0)+(n.total if n.tipo=="debito" else -n.total)
         for a in Abono.query.order_by(Abono.id): abonos.setdefault(a.doc_id,[]).append(a)
         r={}
-        for d in Doc.query.filter(Doc.tipo=="venta",db.or_(Doc.pago=="credito",Doc.id.in_(list(ajustes)))).order_by(Doc.id):
+        for d in Doc.query.filter(Doc.tipo.in_(["venta","saldo"]),db.func.coalesce(Doc.estado,"")!="historico",db.or_(Doc.pago=="credito",Doc.id.in_(list(ajustes)))).order_by(Doc.id):
             total=(d.total if d.pago=="credito" else 0)+ajustes.get(d.id,0); pagos=abonos.get(d.id,[])
             saldo=total-sum(a.valor for a in pagos)
             c=r.setdefault(clave(d),dict(clave=clave(d),nombre=d.cliente,nit=d.nit,saldo=0,ventas=[],abonos=[]))
@@ -33,7 +33,7 @@ def montar_cuentas(g):
             f=req.form; medio=f.get("medio"); valor=round(pesos(f.get("valor") or 0))
             if medio not in ("efectivo","transferencia") or valor<=0: raise ValueError("Escribe el valor del abono y la forma de pago")
             # bloquea las ventas a crédito para que dos abonos a la vez no cobren de más
-            Doc.query.filter(Doc.tipo=="venta").filter(Doc.pago=="credito").with_for_update().all()
+            Doc.query.filter(Doc.tipo.in_(["venta","saldo"])).filter(Doc.pago=="credito").with_for_update().all()
             c=clientes().get(f.get("cliente"))
             if not c or valor>c["saldo"]: raise ValueError(f"El abono supera lo que debe: {cop(c['saldo'] if c else 0)}")
             resto=valor

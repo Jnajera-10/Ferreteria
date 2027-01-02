@@ -21,7 +21,7 @@ def montar_notas(g):
     @app.route("/doc/<int:i>/nota",methods=["GET","POST"])
     def nota(i):
         d=db.session.get(Doc,i,with_for_update=True)
-        if not d or d.tipo!="venta": raise ValueError("Las notas solo se hacen sobre ventas")
+        if not d or d.tipo!="venta" or d.estado=="historico": raise ValueError("Las notas solo se hacen sobre ventas")
         ya=devueltas(i)
         if req.method=="GET": return rt("nota.html",d=d,ya=ya)
         f=req.form; tipo=f["tipo"]; motivo=f["motivo"].strip()[:200]; medio=f["medio"]

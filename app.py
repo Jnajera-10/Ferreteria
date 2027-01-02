@@ -129,7 +129,7 @@ def venta():
 @app.route("/doc/<int:i>/editar")
 def editar(i):
     d=db.get_or_404(Doc,i)
-    if d.tipo!="cotizacion": raise ValueError("Solo se pueden editar cotizaciones")
+    if d.tipo!="cotizacion" or d.estado=="historico": raise ValueError("Solo se pueden editar cotizaciones")
     carro={}
     for l in d.lineas: carro[l.producto.codigo]=round(carro.get(l.producto.codigo,0)+l.cantidad,6)
     incluido=sum(round(l.precio*l.cantidad) for l in d.lineas)==d.subtotal+d.iva
@@ -210,6 +210,7 @@ def facturar(i):
 def borrar(i):
     d=db.session.get(Doc,i,with_for_update=True)
     if not d: abort(404)
+    if d.estado in ("historico","saldo"): raise ValueError("Los registros importados no se pueden borrar")
     venta=d.tipo=="venta"
     if venta and app.jinja_env.globals["notas_de"](i):
         raise ValueError("Esta venta tiene notas crédito o débito y no se puede borrar")
@@ -232,12 +233,12 @@ def borrar(i):
 
 @app.route("/cotizaciones")
 def cotizaciones():
-    docs=Doc.query.filter_by(tipo="cotizacion").order_by(Doc.id.desc()).limit(200).all()
+    docs=Doc.query.filter_by(tipo="cotizacion").order_by(Doc.fecha.desc(),Doc.id.desc()).limit(200).all()
     return render_template("cotizaciones.html",docs=docs)
 
 @app.route("/historial")
 def historial():
-    docs=Doc.query.filter_by(tipo="venta").order_by(Doc.id.desc()).limit(200).all()
+    docs=Doc.query.filter_by(tipo="venta").order_by(Doc.fecha.desc(),Doc.id.desc()).limit(200).all()
     hoy=dict(db.session.query(Doc.pago,func.sum(Doc.total)).filter(Doc.tipo=="venta",
         Doc.fecha>=datetime.combine(ahora().date(),datetime.min.time())).group_by(Doc.pago).all())
     return render_template("historial.html",docs=docs,hoy=hoy)
@@ -356,6 +357,7 @@ from fotos import montar_fotos; montar_fotos(globals())
 from cuentas import montar_cuentas; montar_cuentas(globals())
 from mas import montar_mas; montar_mas(globals())
 from importar import montar_importar; montar_importar(globals())
+from historial import montar_historial; montar_historial(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 def actualizar_base():
