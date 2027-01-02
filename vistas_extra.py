@@ -137,3 +137,15 @@ body:has(.acceso){background:#000}
 }</style>'''
 T["base.html"]+='<style>@media screen{td.d{white-space:nowrap}.kpis{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.kpis .num{white-space:nowrap;font-size:1.7rem}}</style>'
 T["base.html"]+='<style>@media screen{main .dt td,main .dt th{padding-left:7px;padding-right:7px}}</style>'
+
+# Pantalla de venta
+T["base.html"]+='''<style>@media screen{.v2{align-items:start}.v2 .prod.sin{opacity:.55;border-left-color:#b42318}
+.v2 .linea{display:grid;grid-template-columns:1fr auto;gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--linea)}
+.v2 .linea>button{padding:2px 10px;color:#b42318}.v2 .ctl{grid-column:1/-1;display:flex;align-items:center;gap:6px}
+.v2 .ctl button{width:38px;height:38px;padding:0;font-size:1.2rem}.v2 .ctl input{width:64px;text-align:center;margin:0}.v2 .ctl select{width:auto;margin:0}.v2 .valor{margin-left:auto;white-space:nowrap}
+.v2 .aviso-stock{grid-column:1/-1;color:#b42318}.v2 .cab h2{margin:0}
+.v2 .reten{background:#f7f8f9;border:1px solid var(--linea);border-radius:10px;padding:12px;margin:12px 0}.v2 .chk{display:flex;gap:8px;align-items:center;margin:0}.v2 .chk input{width:18px;height:18px;margin:0;flex:none}
+.v2 #retcaja{margin-top:10px}.v2 #retinfo{margin:8px 0 0;font-weight:600}.v2 .resumen{width:100%}.v2 .total{align-items:center}
+.v2 #cambio{font-size:1.3rem;font-weight:800;margin:6px 0}.v2 .acciones{display:grid;gap:8px;margin-top:12px}.v2 .acciones button{min-height:48px}
+#ir{display:none}}
+@media screen and (max-width:850px){ #ir:not([hidden]){display:block;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:12;min-height:52px;background:#000;color:#f7b500;border:0}.v2{padding-bottom:70px}}</style>'''

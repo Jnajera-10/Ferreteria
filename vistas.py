@@ -51,48 +51,67 @@ CSRF='<input type="hidden" name="csrf" value="{{session.csrf}}">'
 def pag(c): return '{% extends "base.html" %}{% block c %}'+c.replace("@",CSRF)+'{% endblock %}'
 PAGO='<select name="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select>'
 
-VENTA='''<form method="post" action="/guardar" class="pos" id="f">@
+VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
 <section class="hoja"><h1>{{"Nueva cotización" if request.args.get("cotizar") else "Nueva venta"}}</h1>
 <input id="q" placeholder="Buscar por nombre o código (Enter agrega el primero)" autofocus aria-label="Buscar producto">
-<div class="grid" id="g"></div>
-{% if not productos %}<p>Aún no hay productos. <a href="/inventario">Crea el primero o importa un CSV</a>.</p>{% endif %}</section>
-<aside class="hoja"><h2>Cuenta</h2><div id="carro"></div>
-<div class="total"><span>Total</span><span class="num" id="tot">$ 0</span></div><p id="det"></p>
-<div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label><label>Forma de pago''' + PAGO + '''</label></div>
-<p><label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></p>
-<p><label><input type="checkbox" name="retiene" id="ret"> El cliente practica retención</label></p>
-<p><label>Retención %<input name="ret_pct" id="pct" inputmode="decimal" value="{{ret_pct|cant}}"></label></p>
-{% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button> <button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</aside></form>
+<div class="grid" id="g"></div><p id="mas"></p>
+{% if not productos %}<p>Aún no hay productos. <a href="/producto">Crea el primero</a>.</p>{% endif %}</section>
+<aside class="hoja" id="cuenta"><div class="cab"><h2>Cuenta</h2><button type="button" id="vaciar">Vaciar</button></div><div id="carro"></div>
+<div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label>
+<label>Forma de pago<select name="pago" id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select></label>
+<label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></div>
+<div class="reten"><label class="chk"><input type="checkbox" name="retiene" id="ret"> El cliente me hace retención en la fuente</label>
+<div id="retcaja" hidden><label>Porcentaje que retiene (%)<input name="ret_pct" id="pct" inputmode="decimal" value="{{(ret_pct or 2.5)|cant}}"></label><p id="retinfo" aria-live="polite"></p></div></div>
+<table class="resumen"><tr><td>Subtotal<td class="d" id="sub"><tr><td>IVA<td class="d" id="iva"><tr id="fret" hidden><td>Retención<td class="d" id="vret"></table>
+<div class="total"><span>Total a pagar</span><span class="num" id="tot">$ 0</span></div>
+<div id="efectivo"><label>Efectivo recibido<input id="rec" inputmode="numeric" placeholder="Opcional, para calcular el cambio"></label><p id="cambio" aria-live="polite"></p></div>
+<div class="acciones">{% if request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button><button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</div></aside>
+<button type="button" id="ir" hidden></button></form>
 <script>
 const P=[{% for p in productos %}{c:{{p.codigo|tojson}},n:{{p.nombre|tojson}},p:{{p.precio}},i:{{p.iva}},s:{{p.stock}},u:{{p.unidad|tojson}},f:{{conv.get(p.id,{})|tojson}}},{% endfor %}];
-const carro=document.getElementById('carro'),q=document.getElementById('q'),g=document.getElementById('g');
-let C={},M={};const fx=c=>P.find(x=>x.c===c).f[M[c]]||1;
+const $=id=>document.getElementById(id),carro=$('carro'),q=$('q'),g=$('g'),COTIZA={{(request.args.get("cotizar")|default("",true)|length>0)|tojson}},BASE={{ret_base}};
+let C={},M={},total=0;
+const prod=c=>P.find(x=>x.c===c),fx=c=>prod(c).f[M[c]]||1;
+const num=v=>parseFloat(String(v).replace(',','.'))||0;
 const cop=v=>'$ '+Math.round(v).toLocaleString('es-CO');
-function el(tag,txt,cls){let e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
-function lista(){g.replaceChildren();let t=q.value.toLowerCase();
- P.filter(p=>(p.c+' '+p.n).toLowerCase().includes(t)).slice(0,60).forEach(p=>{let b=el('button','','prod');b.type='button';
-  b.append(el('strong',p.n),el('span',cop(p.p),'num'),el('small',p.c+', quedan '+p.s+' '+p.u));b.onclick=()=>{C[p.c]=(C[p.c]||0)+1;pintar()};g.append(b)})}
+function el(tag,txt,cls){const e=document.createElement(tag);e.textContent=txt;if(cls)e.className=cls;return e}
+function boton(txt,nombre,fn){const b=el('button',txt);b.type='button';b.setAttribute('aria-label',nombre);b.onclick=fn;return b}
+function lista(){g.replaceChildren();const t=q.value.toLowerCase().trim();
+ const L=P.filter(p=>(p.c+' '+p.n).toLowerCase().includes(t)).sort((a,b)=>(b.s>0)-(a.s>0));
+ L.slice(0,60).forEach(p=>{const b=el('button','','prod'+(p.s>0?'':' sin'));b.type='button';
+  b.append(el('strong',p.n),el('span',cop(p.p),'num'),el('small',p.c+' · '+(p.s>0?'quedan '+p.s+' '+p.u:'Agotado')));
+  b.onclick=()=>{C[p.c]=num(C[p.c]||0)+1;pintar()};g.append(b)});
+ $('mas').textContent=!L.length?'No se encontró ningún producto.':L.length>60?'Mostrando 60 de '+L.length+'. Escribe para buscar.':''}
 function pintar(){carro.replaceChildren();
- for(let c in C){let p=P.find(x=>x.c===c),d=el('div','','item'),n=el('div',p.n),h=el('input',''),k=el('input',''),x=el('button','Quitar');
-  n.append(el('small',' '+cop(p.p)));h.type='hidden';h.name='codigo';h.value=c;
-  k.name='cantidad';k.value=C[c];k.inputMode='decimal';k.setAttribute('aria-label','Cantidad de '+p.n);
-  k.oninput=()=>{C[c]=k.value;sumar()};x.type='button';x.onclick=()=>{delete C[c];pintar()};
-  let um=el('select','');um.name='um';[p.u,...Object.keys(p.f)].forEach(u=>um.append(el('option',u)));um.value=M[c]||p.u;um.onchange=()=>{M[c]=um.value;sumar()};n.append(um);d.append(n,k,x,h);carro.append(d)}
+ for(const c in C){const p=prod(c),d=el('div','','linea'),h=el('input',''),k=el('input',''),um=el('select',''),ctl=el('div','','ctl');
+  h.type='hidden';h.name='codigo';h.value=c;
+  k.name='cantidad';k.value=C[c];k.inputMode='decimal';k.setAttribute('aria-label','Cantidad de '+p.n);k.oninput=()=>{C[c]=k.value;sumar()};
+  um.name='um';[p.u,...Object.keys(p.f)].forEach(u=>um.append(el('option',u)));um.value=M[c]||p.u;um.onchange=()=>{M[c]=um.value;sumar()};
+  const paso=n=>()=>{const v=Math.round((num(C[c])+n)*1000)/1000;if(v>0){C[c]=v;pintar()}};
+  ctl.append(boton('−','Restar uno',paso(-1)),k,boton('+','Sumar uno',paso(1)),um,el('b','','valor'));
+  d.append(el('strong',p.n),boton('✕','Quitar '+p.n,()=>{delete C[c];pintar()}),ctl,el('small','','aviso-stock'),h);d.dataset.c=c;carro.append(d)}
  if(!Object.keys(C).length)carro.append(el('p','Toca un producto para agregarlo.'));sumar()}
-function sumar(){let s=0,i=0;for(let c in C){let p=P.find(x=>x.c===c),b=Math.round(p.p*fx(c)*(parseFloat(String(C[c]).replace(',','.'))||0));const m=document.getElementById('modo').value,t=m==='no'?0:p.i,base=m==='incluido'?Math.round(b/(1+t/100)):b;s+=base;i+=m==='incluido'?b-base:Math.round(base*t/100)}
- let r=document.getElementById('ret').checked&&s>={{ret_base}}?Math.round(s*(parseFloat(document.getElementById('pct').value.replace(',','.'))||0)/100):0;
- document.getElementById('tot').textContent=cop(s+i-r);
- document.getElementById('det').textContent='Subtotal '+cop(s)+', IVA '+cop(i)+(r?', retención '+cop(r):'')+(document.getElementById('ret').checked&&s<{{ret_base}}?'. No aplica retención: no llega a la base de '+cop({{ret_base}}):'');
- sessionStorage.setItem('carro',JSON.stringify(C))}
-q.oninput=lista;q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();let b=g.firstElementChild;if(b){b.click();q.value='';lista()}}};
-document.getElementById('ret').onchange=sumar;
-// si el servidor devolvió un error, se recupera la cuenta
+function sumar(){let s=0,i=0,n=0;const m=$('modo').value;
+ carro.querySelectorAll('.linea').forEach(d=>{const c=d.dataset.c,p=prod(c),cant=num(C[c])*fx(c),b=Math.round(p.p*cant),t=m==='no'?0:p.i,base=m==='incluido'?Math.round(b/(1+t/100)):b,imp=m==='incluido'?b-base:Math.round(base*t/100);
+  s+=base;i+=imp;n++;d.querySelector('.valor').textContent=cop(b);d.querySelector('.aviso-stock').textContent=cant>p.s?'Solo hay '+p.s+' '+p.u+(COTIZA?'':'. No se podrá vender.'):''});
+ const on=$('ret').checked,pct=num($('pct').value),aplica=on&&s>=BASE&&s>0,r=aplica?Math.round(s*pct/100):0;total=s+i-r;
+ $('retcaja').hidden=!on;$('fret').hidden=!r;
+ $('retinfo').textContent=!on?'':pct<=0?'Escribe el porcentaje para que se descuente.':pct>100?'No puede pasar de 100 %.':s<=0?'Agrega productos para calcularla.':s<BASE?'No aplica: el subtotal no llega a la base de '+cop(BASE)+'.':'El cliente descuenta '+cop(r)+' ('+pct.toLocaleString('es-CO')+' % del subtotal, sin IVA) y te paga '+cop(total)+'.';
+ $('sub').textContent=cop(s);$('iva').textContent=cop(i);$('vret').textContent='- '+cop(r);$('tot').textContent=cop(total);
+ $('ir').hidden=!n;$('ir').textContent='Ver cuenta ('+n+') · '+cop(total);
+ cambio();sessionStorage.setItem('carro',JSON.stringify(C))}
+function cambio(){const ef=$('pago').value==='efectivo',v=num($('rec').value.replace(/[.$ ]/g,''));$('efectivo').hidden=!ef||COTIZA;
+ $('cambio').textContent=!v?'':v>=total?'Cambio: '+cop(v-total):'Faltan '+cop(total-v)}
+q.oninput=lista;
+$('f').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target===q){const b=g.firstElementChild;if(b){b.click();q.value='';lista()}}}});
+let enviado=false;$('f').onsubmit=e=>{if(enviado)e.preventDefault();enviado=true};onpageshow=()=>{enviado=false};
+$('ret').onchange=sumar;$('pct').oninput=sumar;$('rec').oninput=cambio;$('pago').onchange=cambio;
+$('vaciar').onclick=()=>{C={};M={};pintar()};
+$('ir').onclick=()=>$('cuenta').scrollIntoView({behavior:'smooth'});
 if(document.querySelector('.aviso'))C=JSON.parse(sessionStorage.getItem('carro')||'{}');
-for(let c in C)if(!P.some(p=>p.c===c))delete C[c];
-const md=document.getElementById('modo');try{md.value=localStorage.getItem('iva')||'sumar'}catch(e){}
+for(const c in C)if(!prod(c))delete C[c];
+const md=$('modo');try{md.value=localStorage.getItem('iva')||'sumar'}catch(e){}
 md.onchange=()=>{try{localStorage.setItem('iva',md.value)}catch(e){}sumar()};
-const pc=document.getElementById('pct');try{pc.value=localStorage.getItem('pct')||pc.value}catch(e){}
-pc.oninput=()=>{try{localStorage.setItem('pct',pc.value)}catch(e){}sumar()};
 lista();pintar();
 </script>'''
 
