@@ -4,7 +4,7 @@ from vistas import T,pag
 
 ACCIONES={"guardar":"Venta o cotización","facturar":"Cotización convertida en venta","borrar":"Borrado","nota":"Nota crédito o débito",
  "movimiento":"Ingreso, gasto o compra","producto":"Producto","inventario":"Producto (inventario)","categorias":"Categorías",
- "importar":"Importación de productos","fotos":"Fotos","usuarios":"Usuarios","contabilidad":"Retención","login":"Inicio de sesión","salir":"Cierre de sesión"}
+ "importar":"Importación de productos","fotos":"Fotos","usuarios":"Usuarios","contabilidad":"Retención","cuentas":"Abono de cliente","login":"Inicio de sesión","salir":"Cierre de sesión"}
 OCULTOS=("csrf","clave")
 
 def montar_auditoria(g):

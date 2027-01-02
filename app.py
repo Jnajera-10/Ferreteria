@@ -124,6 +124,8 @@ def venta():
 
 def vender(doc):
     """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
+    if doc.pago=="credito" and doc.cliente.strip().casefold()=="consumidor final":
+        raise ValueError("Para vender a crédito escribe el nombre del cliente")
     costo=0
     for l in doc.lineas:
         r=db.session.execute(update(Producto).where(Producto.id==l.producto_id,Producto.stock>=l.cantidad)
@@ -178,6 +180,8 @@ def borrar(i):
     venta=d.tipo=="venta"
     if venta and app.jinja_env.globals["notas_de"](i):
         raise ValueError("Esta venta tiene notas crédito o débito y no se puede borrar")
+    if venta and app.jinja_env.globals["tiene_abonos"](i):
+        raise ValueError("Esta venta tiene abonos y no se puede borrar")
     lineas=[(l.producto_id,l.cantidad) for l in d.lineas]
     # si otra petición ya la borró, no se devuelve el stock dos veces
     if db.session.execute(delete(Linea).where(Linea.doc_id==i)).rowcount!=len(lineas):
@@ -247,18 +251,16 @@ def saldo(cuenta):
 @app.post("/movimiento")
 def movimiento():
     f=request.form; medio=f["pago"]; tipo=f["tipo"]
-    if tipo not in ("ingreso","gasto","compra","cobro","pago") or medio not in MEDIOS: abort(400)
-    if tipo in ("ingreso","cobro","pago") and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos, abonos y pagos")
+    if tipo not in ("ingreso","gasto","compra","pago") or medio not in MEDIOS: abort(400)
+    if tipo in ("ingreso","pago") and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos y pagos")
     valor=round(pesos(f["valor"])); iva=round(pesos(f.get("iva") or 0)); ret=round(pesos(f.get("ret") or 0))
     if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
     concepto=f["concepto"].strip()
-    if tipo in ("cobro","pago"):
-        if medio=="credito": raise ValueError("Un abono o pago se hace en efectivo o transferencia")
-        cuenta="1305" if tipo=="cobro" else "2205"
-        debe=saldo(cuenta) if tipo=="cobro" else -saldo(cuenta)
+    if tipo=="pago":
+        if medio=="credito": raise ValueError("Un pago se hace en efectivo o transferencia")
+        debe=-saldo("2205")
         if valor>debe: raise ValueError(f"El valor supera el saldo pendiente: {cop(debe)}")
-        movs=[(MEDIOS[medio],valor,0),(cuenta,0,valor)] if tipo=="cobro" else [(cuenta,valor,0),(MEDIOS[medio],0,valor)]
-        asentar(f"{'Abono de cliente' if tipo=='cobro' else 'Pago a proveedor'}: {concepto}"[:200],movs)
+        asentar(f"Pago a proveedor: {concepto}"[:200],[("2205",valor,0),(MEDIOS[medio],0,valor)])
         db.session.commit(); flash("Registrado"); return redirect("/movimientos")
     if tipo=="compra":
         p=Producto.query.filter_by(codigo=(f.get("codigo") or "").strip()).first(); q=num(f.get("cantidad") or 0)
@@ -314,6 +316,7 @@ sembrar=montar(globals())
 from notas import montar_notas; montar_notas(globals())
 from reportes import montar_reportes; montar_reportes(globals())
 from fotos import montar_fotos; montar_fotos(globals())
+from cuentas import montar_cuentas; montar_cuentas(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 with app.app_context(): db.create_all(); sembrar()
