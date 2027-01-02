@@ -26,7 +26,7 @@ class Producto(db.Model):
     precio=C(I,default=0); iva=C(db.Float,default=19); stock=C(db.Float,default=0); minimo=C(db.Float,default=0)
 class Doc(db.Model):  # venta o cotizacion
     id=C(I,primary_key=True); tipo=C(S(12)); fecha=C(db.DateTime,default=ahora)
-    cliente=C(S(120)); nit=C(S(30)); pago=C(S(15)); subtotal=C(I); iva=C(I); retencion=C(I); total=C(I)
+    cliente=C(S(120)); nit=C(S(30)); pago=C(S(15)); subtotal=C(I); iva=C(I); retencion=C(I); total=C(I); rete_ica=C(I,default=0)
     estado=C(S(12),default="abierta")
     lineas=db.relationship("Linea",backref="doc")
 class Linea(db.Model):
@@ -48,7 +48,7 @@ class Ajuste(db.Model):
     clave=C(S(30),primary_key=True); valor=C(db.Float)
 
 CUENTAS={"1105":"Caja","1110":"Bancos","1305":"Clientes","1355":"Retención a favor","1435":"Mercancías",
- "2205":"Proveedores","2365":"Retención por pagar","2408":"IVA","3105":"Capital","4135":"Ventas","4295":"Otros ingresos",
+ "2205":"Proveedores","2365":"Retención por pagar","135518":"ICA retenido a favor","2368":"ICA retenido por pagar","2408":"IVA","3105":"Capital","4135":"Ventas","4295":"Otros ingresos",
  "5195":"Gastos diversos","6135":"Costo de ventas"}
 MEDIOS={"efectivo":"1105","transferencia":"1110","credito":"1305"}
 
@@ -124,7 +124,7 @@ def salir():
 @app.route("/")
 def venta():
     return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),
-        conv=conversiones(),ed=None,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
+        conv=conversiones(),ed=None,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"),ica_mil=ajuste("ica_mil"),ica_base=ajuste("ica_base"))
 
 @app.route("/doc/<int:i>/editar")
 def editar(i):
@@ -134,8 +134,9 @@ def editar(i):
     for l in d.lineas: carro[l.producto.codigo]=round(carro.get(l.producto.codigo,0)+l.cantidad,6)
     incluido=sum(round(l.precio*l.cantidad) for l in d.lineas)==d.subtotal+d.iva
     ed=dict(id=d.id,dias=dias_vigencia(d.id),cliente=d.cliente,nit=d.nit or "",pago=d.pago,carro=carro,modo="no" if not any(l.iva for l in d.lineas) else "incluido" if incluido else "sumar",
-        pct=round(d.retencion*100/d.subtotal,3) if d.retencion else 0)
-    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),conv=conversiones(),ed=ed,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"))
+        pct=round(d.retencion*100/d.subtotal,3) if d.retencion else 0,
+        mil=round((d.rete_ica or 0)*1000/d.subtotal,3) if d.rete_ica else 0)
+    return render_template("venta.html",productos=Producto.query.order_by(Producto.nombre).all(),conv=conversiones(),ed=ed,ret_pct=ajuste("ret_pct"),ret_base=ajuste("ret_base"),ica_mil=ajuste("ica_mil"),ica_base=ajuste("ica_base"))
 
 def vender(doc):
     """Descuenta stock y genera el asiento. Falla completo si no hay existencias."""
@@ -148,7 +149,7 @@ def vender(doc):
         if not r.rowcount:
             raise ValueError(f"Stock insuficiente: {db.session.get(Producto,l.producto_id).nombre}")
         costo+=round(l.costo*l.cantidad)
-    asentar(f"Venta {doc.id} {doc.cliente}",[(MEDIOS[doc.pago],doc.total,0),("1355",doc.retencion,0),
+    asentar(f"Venta {doc.id} {doc.cliente}",[(MEDIOS[doc.pago],doc.total,0),("1355",doc.retencion,0),("135518",doc.rete_ica or 0,0),
         ("4135",0,doc.subtotal),("2408",0,doc.iva),("6135",costo,0),("1435",0,costo)])
 
 @app.post("/guardar")
@@ -169,8 +170,13 @@ def guardar():
     pct=num(f.get("ret_pct") or ajuste("ret_pct"))
     if pct>100: raise ValueError("La retención no puede pasar de 100 %")
     ret=round(sub*pct/100) if f.get("retiene") and sub>=ajuste("ret_base") else 0
+    ica=0
+    if f.get("retiene_ica"):
+        mil=num(f.get("ica_mil") or ajuste("ica_mil"))
+        if not 0<mil<=100: raise ValueError("Escribe la tarifa de retención de ICA (por mil)")
+        if sub>=ajuste("ica_base"): ica=round(sub*mil/1000)
     datos=dict(tipo=f["tipo"],cliente=f["cliente"] or "Consumidor final",nit=f["nit"],pago=f["pago"],
-          subtotal=sub,iva=iva,retencion=ret,total=sub+iva-ret)
+          subtotal=sub,iva=iva,retencion=ret,rete_ica=ica,total=sub+iva-ret-ica)
     if f.get("editar"):
         d=db.session.get(Doc,int(f["editar"]),with_for_update=True)
         if not d or d.tipo!="cotizacion" or f["tipo"]!="cotizacion": raise ValueError("Esa cotización ya no se puede editar")
@@ -279,8 +285,8 @@ def movimiento():
     f=request.form; medio=f["pago"]; tipo=f["tipo"]
     if tipo not in ("ingreso","gasto","compra","pago") or medio not in MEDIOS: abort(400)
     if tipo in ("ingreso","pago") and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos y pagos")
-    valor=round(pesos(f["valor"])); iva=round(pesos(f.get("iva") or 0)); ret=round(pesos(f.get("ret") or 0))
-    if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
+    valor=round(pesos(f["valor"])); iva=round(pesos(f.get("iva") or 0)); ret=round(pesos(f.get("ret") or 0)); ica=round(pesos(f.get("ica") or 0))
+    if valor<=0 or ica<0 or ret<0 or ret+ica>valor+iva: raise ValueError("Revisa el valor y la retención")
     concepto=f["concepto"].strip()
     if tipo=="pago":
         if medio=="credito": raise ValueError("Un pago se hace en efectivo o transferencia")
@@ -298,11 +304,11 @@ def movimiento():
         p.costo=round((p.stock*p.costo+valor)/total); p.stock=total
         concepto+=f" ({q:g} {p.unidad} de {p.nombre})"
     if tipo=="ingreso":
-        movs=[(MEDIOS[medio],valor+iva-ret,0),("1355",ret,0),("4295",0,valor),("2408",0,iva)]
+        movs=[(MEDIOS[medio],valor+iva-ret-ica,0),("1355",ret,0),("135518",ica,0),("4295",0,valor),("2408",0,iva)]
     else:
         salida="2205" if medio=="credito" else MEDIOS[medio]
-        movs=[("1435" if tipo=="compra" else "5195",valor,0),("2408",iva,0),(salida,0,valor+iva-ret),("2365",0,ret)]
-    ctaprov(f,tipo,medio,valor,valor+iva-ret)
+        movs=[("1435" if tipo=="compra" else "5195",valor,0),("2408",iva,0),(salida,0,valor+iva-ret-ica),("2365",0,ret),("2368",0,ica)]
+    ctaprov(f,tipo,medio,valor,valor+iva-ret-ica)
     asentar(f"{tipo.title()}: {concepto}"[:200],movs)
     db.session.commit(); flash(f"{tipo.title()} registrado" if tipo!="compra" else "Compra registrada")
     return redirect("/movimientos")
@@ -330,6 +336,8 @@ def movimientos():
 @app.route("/contabilidad",methods=["GET","POST"])
 def contabilidad():
     if request.method=="POST":
+        for k in ("ica_mil","ica_base"):
+            if k in request.form: db.session.merge(Ajuste(clave=k,valor=(pesos if k=="ica_base" else num)(request.form[k] or 0)))
         for k in ("ret_pct","ret_base"): db.session.merge(Ajuste(clave=k,valor=(pesos if k=="ret_base" else num)(request.form[k])))
         db.session.commit(); flash("Retención guardada"); return redirect("/contabilidad")
     saldos=db.session.query(Mov.cuenta,func.sum(Mov.debito),func.sum(Mov.credito)).group_by(Mov.cuenta).order_by(Mov.cuenta).all()
@@ -348,5 +356,12 @@ from cuentas import montar_cuentas; montar_cuentas(globals())
 from mas import montar_mas; montar_mas(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
-with app.app_context(): db.create_all(); sembrar()
+def actualizar_base():
+    """Agrega las columnas nuevas a una base que ya existía (SQLite y PostgreSQL)."""
+    insp=db.inspect(db.engine)
+    for tabla in ("doc","nota"):
+        if "rete_ica" not in [c["name"] for c in insp.get_columns(tabla)]:
+            db.session.execute(db.text(f"ALTER TABLE {tabla} ADD COLUMN rete_ica INTEGER DEFAULT 0"))
+    db.session.commit()
+with app.app_context(): db.create_all(); actualizar_base(); sembrar()
 if __name__=="__main__": app.run(debug=False)

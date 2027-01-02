@@ -63,7 +63,9 @@ VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
 <label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></div>
 <div class="reten"><label class="chk"><input type="checkbox" name="retiene" id="ret"> El cliente me hace retención en la fuente</label>
 <div id="retcaja" hidden><label>Porcentaje que retiene (%)<input name="ret_pct" id="pct" inputmode="decimal" value="{{(ret_pct or 2.5)|cant}}"></label><p id="retinfo" aria-live="polite"></p></div></div>
-<table class="resumen"><tr><td>Subtotal<td class="d" id="sub"><tr><td>IVA<td class="d" id="iva"><tr id="fret" hidden><td>Retención<td class="d" id="vret"></table>
+<div class="reten"><label class="chk"><input type="checkbox" name="retiene_ica" id="reti"> El cliente me hace retención de ICA</label>
+<div id="icacaja" hidden><label>Tarifa de ICA (por mil)<input name="ica_mil" id="mil" inputmode="decimal" value="{{ica_mil|cant if ica_mil else ''}}" placeholder="Ej.: 7 o 9,66"></label><p id="icainfo" aria-live="polite"></p></div></div>
+<table class="resumen"><tr><td>Subtotal<td class="d" id="sub"><tr><td>IVA<td class="d" id="iva"><tr id="fret" hidden><td>Retención<td class="d" id="vret"><tr id="fica" hidden><td>Retención ICA<td class="d" id="vica"></table>
 <div class="total"><span>Total a pagar</span><span class="num" id="tot">$ 0</span></div>
 <div id="efectivo"><label>Efectivo recibido<input id="rec" inputmode="numeric" placeholder="Opcional, para calcular el cambio"></label><p id="cambio" aria-live="polite"></p></div>
 <div class="acciones">{% if ed or request.args.get("cotizar") %}<button class="pri" name="tipo" value="cotizacion">Guardar cotización</button>{% else %}<button class="pri" name="tipo" value="venta">Registrar venta</button><button name="tipo" value="cotizacion">Guardar cotización</button>{% endif %}</div></aside>
@@ -95,7 +97,9 @@ function pintar(){carro.replaceChildren();
 function sumar(){let s=0,i=0,n=0;const m=$('modo').value;
  carro.querySelectorAll('.linea').forEach(d=>{const c=d.dataset.c,p=prod(c),cant=num(C[c])*fx(c),b=Math.round(p.p*cant),t=m==='no'?0:p.i,base=m==='incluido'?Math.round(b/(1+t/100)):b,imp=m==='incluido'?b-base:Math.round(base*t/100);
   s+=base;i+=imp;n++;d.querySelector('.valor').textContent=cop(b);d.querySelector('.aviso-stock').textContent=cant>p.s+1e-9?'Solo hay '+p.s+' '+p.u+(COTIZA?'':'. No se podrá vender.'):''});
- const on=$('ret').checked,pct=num($('pct').value),aplica=on&&s>=BASE&&s>0,r=aplica?Math.round(s*pct/100):0;total=s+i-r;
+ const on=$('ret').checked,pct=num($('pct').value),aplica=on&&s>=BASE&&s>0,r=aplica?Math.round(s*pct/100):0;const oi=$('reti').checked,mil=num($('mil').value),ri=oi&&s>={{ica_base}}&&mil>0?Math.round(s*mil/1000):0;total=s+i-r-ri;
+ $('icacaja').hidden=!oi;$('fica').hidden=!ri;$('vica').textContent='- '+cop(ri);
+ $('icainfo').textContent=!oi?'':mil<=0?'Escribe la tarifa por mil.':s<{{ica_base}}?'No aplica: el subtotal no llega a la base de '+cop({{ica_base}})+'.':'Se descuentan '+cop(ri)+' (sobre el subtotal, sin IVA).';
  $('retcaja').hidden=!on;$('fret').hidden=!r;
  $('retinfo').textContent=!on?'':pct<=0?'Escribe el porcentaje para que se descuente.':pct>100?'No puede pasar de 100 %.':s<=0?'Agrega productos para calcularla.':s<BASE?'No aplica: el subtotal no llega a la base de '+cop(BASE)+'.':'El cliente descuenta '+cop(r)+' ('+pct.toLocaleString('es-CO')+' % del subtotal, sin IVA) y te paga '+cop(total)+'.';
  $('sub').textContent=cop(s);$('iva').textContent=cop(i);$('vret').textContent='- '+cop(r);$('tot').textContent=cop(total);
@@ -106,7 +110,7 @@ function cambio(){const ef=$('pago').value==='efectivo',v=num($('rec').value.rep
 q.oninput=lista;
 $('f').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();if(e.target===q){const b=g.firstElementChild;if(b){b.click();q.value='';lista()}}}});
 let enviado=false;$('f').onsubmit=e=>{if(enviado)e.preventDefault();enviado=true};onpageshow=()=>{enviado=false};
-$('ret').onchange=sumar;$('pct').oninput=sumar;$('rec').oninput=cambio;$('pago').onchange=cambio;
+$('reti').onchange=sumar;$('mil').oninput=sumar;$('ret').onchange=sumar;$('pct').oninput=sumar;$('rec').oninput=cambio;$('pago').onchange=cambio;
 $('vaciar').onclick=()=>{C={};M={};pintar()};
 $('ir').onclick=()=>$('cuenta').scrollIntoView({behavior:'smooth'});
 if(document.querySelector('.aviso'))C=JSON.parse(sessionStorage.getItem('carro')||'{}');
@@ -114,7 +118,7 @@ for(const c in C)if(!prod(c))delete C[c];
 const md=$('modo');try{md.value=localStorage.getItem('iva')||'sumar'}catch(e){}
 md.onchange=()=>{try{localStorage.setItem('iva',md.value)}catch(e){}sumar()};
 const ED={{ed|tojson}};
-if(ED&&!document.querySelector('.aviso')){C=ED.carro;const e=$('f').elements;e.cliente.value=ED.cliente;e.nit.value=ED.nit;e.pago.value=ED.pago;md.value=ED.modo;if(ED.pct){$('ret').checked=true;$('pct').value=ED.pct}}
+if(ED&&!document.querySelector('.aviso')){C=ED.carro;const e=$('f').elements;e.cliente.value=ED.cliente;e.nit.value=ED.nit;e.pago.value=ED.pago;md.value=ED.modo;if(ED.pct){$('ret').checked=true;$('pct').value=ED.pct}if(ED.mil){$('reti').checked=true;$('mil').value=ED.mil}}
 lista();pintar();
 </script>'''
 
@@ -154,7 +158,7 @@ function editar(b){let f=document.getElementById('fp'),d=JSON.parse(b.dataset.p)
 CONTA='''<h1>Contabilidad</h1><div class="kpis"><div>Utilidad acumulada<span class="num">{{utilidad|cop}}</span></div></div>
 <section class="hoja"><h2>Balance de comprobación</h2><div class="t"><table><tr><th>Cuenta<th class="d">Débitos<th class="d">Créditos</tr>{% for c,d,h in saldos %}<tr><td>{{c}} {{cuentas[c]}}<td class="d">{{d|cop}}<td class="d">{{h|cop}}{% else %}<tr><td colspan="3">Sin movimientos todavía.{% endfor %}</table></div></section>
 <details class="hoja"><summary>Libro diario</summary><div class="t"><table>{% for a in asientos %}<tr><th colspan="3">{{a.fecha.strftime("%d/%m/%Y")}} {{a.concepto}}{% for m in a.movs %}<tr><td>{{m.cuenta}} {{cuentas[m.cuenta]}}<td class="d">{{m.debito|cop}}<td class="d">{{m.credito|cop}}{% endfor %}{% endfor %}</table></div></details>
-<details class="hoja"><summary>Retención en ventas</summary><form method="post">@<div class="campos"><label>Porcentaje<input name="ret_pct" value="{{ajuste('ret_pct')}}"></label><label>Base mínima<input name="ret_base" value="{{ajuste('ret_base')}}"></label><button>Guardar retención</button></div></form></details>'''
+<details class="hoja"><summary>Retención en ventas</summary><form method="post">@<div class="campos"><label>Porcentaje<input name="ret_pct" value="{{ajuste('ret_pct')}}"></label><label>Base mínima<input name="ret_base" value="{{ajuste('ret_base')}}"></label><label>Retención ICA (por mil)<input name="ica_mil" value="{{ajuste('ica_mil')}}"></label><label>Base mínima ICA<input name="ica_base" value="{{ajuste('ica_base')}}"></label><button>Guardar retención</button></div></form></details>'''
 
 COTI='''<h1>Cotizaciones</h1><p><a class="btn pri" href="/?cotizar=1">Nueva cotización</a></p>
 <section class="hoja"><input oninput="buscar(this,'tbody tr')" placeholder="Buscar por cliente o número" aria-label="Buscar cotización">
@@ -168,7 +172,7 @@ MOVS='''<h1>Ingresos y egresos</h1>
 <label>Concepto<input name="concepto" required placeholder="Ej.: arriendo, proveedor, flete"></label><label>Valor sin IVA<input name="valor" inputmode="numeric" required></label>
 <label class="cp">Unidad de compra<select name="um"><option value="">Unidad base</option>{% for u in UM %}<option>{{u}}</option>{% endfor %}</select></label><label class="cp">Producto<select name="codigo"><option value="">Elige un producto</option>{% for p in productos %}<option value="{{p.codigo}}">{{p.nombre}} ({{p.codigo}})</option>{% endfor %}</select></label>
 <label class="cp">Cantidad<input name="cantidad" inputmode="decimal"></label>
-<label>Forma de pago'''+PAGO+'''</label><label>IVA en pesos<input name="iva" placeholder="Opcional"></label><label>Retención en pesos<input name="ret" placeholder="Opcional"></label></div>
+<label>Forma de pago'''+PAGO+'''</label><label>IVA en pesos<input name="iva" placeholder="Opcional"></label><label>Retención en pesos<input name="ret" placeholder="Opcional"></label><label>Retención ICA en pesos<input name="ica" placeholder="Opcional"></label></div>
 <p>La compra de materiales suma al inventario. Si el producto no existe, <a href="/inventario">créalo primero</a> con stock en 0.</p><button class="pri">Registrar movimiento</button></form></section>
 <section class="hoja"><h2>Movimientos del mes</h2><input oninput="buscar(this,'tbody tr')" placeholder="Buscar movimiento" aria-label="Buscar movimiento">
 <div class="t"><table><thead><tr><th>Fecha<th>Tipo<th>Concepto<th>Pago<th class="d">Valor</tr></thead><tbody>{% for m in filas %}<tr><td>{{m.fecha.strftime("%d/%m/%Y")}}<td><span class="sello {{'alerta' if not m.entra}}">{{'Ingreso' if m.entra else 'Egreso'}}</span><td>{{m.concepto}}<td>{{m.medio}}<td class="d">{{m.valor|cop}}{% else %}<tr><td colspan="5">No hay movimientos en este mes.{% endfor %}</tbody></table></div></section>

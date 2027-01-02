@@ -84,7 +84,7 @@ def montar_mas(g):
 
     def mensaje(d):
         l="\n".join(f"- {g['cant'](x.cantidad)} {x.producto.unidad} {x.producto.nombre}: {cop(x.cantidad*x.precio)}" for x in d.lineas)
-        extra=(f"\nIVA: {cop(d.iva)}" if d.iva else "")+(f"\nRetención: -{cop(d.retencion)}" if d.retencion else "")
+        extra=(f"\nIVA: {cop(d.iva)}" if d.iva else "")+(f"\nRetención: -{cop(d.retencion)}" if d.retencion else "")+(f"\nRetención ICA: -{cop(d.rete_ica)}" if d.rete_ica else "")
         return f"Hola {d.cliente}, esta es su cotización COT-{d.id:06d} de Torniveloce SAS:\n{l}\nSubtotal: {cop(d.subtotal)}{extra}\n*Total: {cop(d.total)}*\nVálida por {dias_vigencia(d.id)} día(s)."
     app.jinja_env.globals["mensaje"]=mensaje
 
