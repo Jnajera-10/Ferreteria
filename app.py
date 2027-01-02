@@ -1,7 +1,7 @@
 import os, csv, io, secrets
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from flask import Flask, request, redirect, session, abort, flash, render_template
+from flask import Flask, request, redirect, session, abort, flash, render_template, g
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, update, delete
 from jinja2 import DictLoader
@@ -41,6 +41,8 @@ class Mov(db.Model):
 class Usuario(db.Model):
     id=C(I,primary_key=True); usuario=C(S(40),unique=True,nullable=False); clave=C(S(255),nullable=False)
     rol=C(S(12),default="trabajador")
+class Auditoria(db.Model):
+    id=C(I,primary_key=True); fecha=C(db.DateTime,default=ahora); usuario=C(S(40)); accion=C(S(60)); detalle=C(S(1000))
 class Ajuste(db.Model):
     clave=C(S(30),primary_key=True); valor=C(db.Float)
 
@@ -72,7 +74,7 @@ def seguridad():
 
 @app.errorhandler(ValueError)
 def error(e):
-    db.session.rollback(); flash(str(e)); return redirect(request.referrer or "/")
+    db.session.rollback(); flash(str(e)); g.error=str(e); return redirect(request.referrer or "/")
 
 @app.template_filter()
 def cop(v): return f"$ {round(v or 0):,}".replace(",",".")
@@ -191,7 +193,7 @@ def guardar_producto(f):
     nuevo=not p
     if nuevo: p=Producto(codigo=cod,stock=0); db.session.add(p)
     p.nombre=nom; p.seccion=f.get("seccion") or "General"; p.unidad=f.get("unidad") or "und"
-    if session.get("rol")=="admin": p.costo=round(num(f.get("costo") or 0))  # el trabajador no cambia costos
+    if nuevo or session.get("rol")=="admin": p.costo=round(num(f.get("costo") or 0))  # el trabajador solo pone costo al crear
     p.precio=round(num(f.get("precio") or 0))
     p.iva=num(f.get("iva") or 19); p.minimo=num(f.get("minimo") or 0)
     cant=num(f.get("stock") or 0)
@@ -223,6 +225,7 @@ def inventario():
 def movimiento():
     f=request.form; medio=f["pago"]; tipo=f["tipo"]
     if tipo not in ("ingreso","gasto","compra") or medio not in MEDIOS: abort(400)
+    if tipo=="ingreso" and session.get("rol")!="admin": raise ValueError("Solo el administrador registra ingresos")
     valor=round(num(f["valor"])); iva=round(num(f.get("iva") or 0)); ret=round(num(f.get("ret") or 0))
     if valor<=0 or ret>valor+iva: raise ValueError("Revisa el valor y la retención")
     concepto=f["concepto"].strip()
@@ -279,6 +282,7 @@ sembrar=montar(globals())
 from notas import montar_notas; montar_notas(globals())
 from reportes import montar_reportes; montar_reportes(globals())
 from fotos import montar_fotos; montar_fotos(globals())
+from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 with app.app_context(): db.create_all(); sembrar()
 if __name__=="__main__": app.run(debug=False)
