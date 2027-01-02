@@ -94,21 +94,26 @@ def montar(g):
     def leer(nombre,raw):
         if nombre.lower().endswith(".xlsx"):
             from openpyxl import load_workbook
-            filas=[["" if v is None else f"{v:.2f}" if isinstance(v,float) else str(v) for v in r] for r in load_workbook(io.BytesIO(raw),read_only=True,data_only=True).active.values]
+            filas=[["" if v is None else int(v) if isinstance(v,float) and v.is_integer() else v for v in r] for r in load_workbook(io.BytesIO(raw),read_only=True,data_only=True).active.values]
         else:
             try: t=raw.decode("utf-8-sig")
             except UnicodeDecodeError: t=raw.decode("latin-1")
             filas=list(csv.reader(io.StringIO(t),delimiter=";" if t.split("\n")[0].count(";") else ","))
-        cab=[c.strip().lower() for c in filas[0]]
-        return [dict(zip(cab,r)) for r in filas[1:]]
-    def dinero(v):
-        v=str(v or "").replace("$","").strip()
-        if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?",v): v=v.replace(".","")
-        if re.fullmatch(r"-?\d{1,3}(,\d{3})*(\.\d+)?",v): v=v.replace(",","")
-        try: return float(v.replace(",","."))
-        except ValueError: return None
-    def num_cant(v):  # en cantidades el punto es decimal
-        try: return float(str(v).replace(",",""))
+        cab=[str(c).strip().lower() for c in filas[0]]
+        # en CSV separado por coma, "1,200" son miles; con punto y coma, la coma es decimal
+        coma_miles=not nombre.lower().endswith(".xlsx") and ";" not in t.split("\n")[0]
+        return [dict(zip(cab,r),_coma_miles=coma_miles) for r in filas[1:]]
+    def numero(v,coma_miles,dinero=False):
+        if isinstance(v,(int,float)): return float(v)  # celda numérica de Excel
+        s=str(v or "").replace("$","").replace("%","").replace(" ","").strip()
+        if "," in s and "." in s:  # el último separador es el decimal
+            miles="." if s.rfind(",")>s.rfind(".") else ","
+            s=s.replace(miles,"")
+        elif "," in s:
+            if (coma_miles or s.count(",")>1) and re.fullmatch(r"-?[1-9]\d{0,2}(,\d{3})+",s): s=s.replace(",","")
+        elif "." in s:
+            if (dinero or s.count(".")>1) and re.fullmatch(r"-?[1-9]\d{0,2}(\.\d{3})+",s): s=s.replace(".","")
+        try: return float(s.replace(",","."))
         except ValueError: return None
     def importar(filas,margen):
         cats={}
@@ -119,16 +124,34 @@ def montar(g):
             cats[c.id]=pat
         hay={p.codigo for p in P.query}; n=valor=0
         for r in filas:
-            cod=(r.get("artículo") or r.get("codigo") or r.get("código") or "").strip()[:40]
-            nom=(r.get("descripción") or r.get("nombre") or "").strip()[:150]
+            cod=str(r.get("artículo") or r.get("codigo") or r.get("código") or "").strip()[:40]
+            nom=str(r.get("descripción") or r.get("nombre") or "").strip()[:150]
             if not cod or not nom or cod in hay: continue
-            q=num_cant(r.get("cant.",r.get("stock"))); costo=dinero(r.get("valor unitario",r.get("costo"))) or 0
-            venta=dinero(r.get("precio")) or costo*(1+margen/100)
-            malo=q is None or not 0<=q<1e6
-            p=P(codigo=cod,nombre=nom,costo=round(costo),precio=round(venta),stock=0 if malo else q,unidad=r.get("unidad") or "und")
+            cm=r["_coma_miles"]; crudo=r.get("cant.",r.get("stock"))
+            q=numero(crudo,cm); costo=numero(r.get("valor unitario",r.get("costo")),cm,True) or 0
+            venta=numero(r.get("precio"),cm,True) or costo*(1+margen/100)
+            avisos=[]
+            if q is None or not 0<=q<1e6: avisos.append(f"cantidad en el informe = {str(crudo)[:20]}"); q=0
+            def opcional(x,defecto,tope,campo):
+                if x is None or str(x).strip()=="": return defecto
+                n=numero(x,cm)
+                if n is None or not 0<=n<=tope: avisos.append(f"{campo} = {str(x)[:20]}"); return defecto
+                return n
+            crudo_iva=r.get("iva"); iva=opcional(crudo_iva,19,100,"iva")
+            if isinstance(crudo_iva,float) and 0<crudo_iva<1: iva=round(crudo_iva*100,2)  # celda con formato %
+            minimo=opcional(r.get("minimo",r.get("mínimo")),0,1e6,"mínimo")
+            seccion=str(r.get("seccion") or r.get("sección") or "").strip()[:60]
+            cat_id=None
+            if seccion:  # la sección del archivo también queda como categoría
+                c=next((c for c in Cat.query if c.nombre.casefold()==seccion.casefold()),None)
+                if not c: c=Cat(nombre=seccion); db.session.add(c); db.session.flush()
+                cat_id=c.id
+            if not cat_id: cat_id=next((i for i,x in cats.items() if re.search(x,nom.upper())),None)
+            p=P(codigo=cod,nombre=nom,costo=round(costo),precio=round(venta),stock=round(q,6),iva=iva,minimo=minimo,
+                seccion=seccion or "General",unidad=str(r.get("unidad") or "und"))
             db.session.add(p); db.session.flush(); hay.add(cod); n+=1; valor+=round(p.stock*p.costo)
-            db.session.add(Ficha(producto_id=p.id,cat_id=next((i for i,x in cats.items() if re.search(x,nom.upper())),None),
-                descripcion=f"REVISAR: cantidad en el informe = {str(r.get('cant.'))[:20]}" if malo else ""))
+            db.session.add(Ficha(producto_id=p.id,cat_id=cat_id,
+                descripcion="REVISAR: "+"; ".join(avisos) if avisos else ""))
         if valor: g["asentar"](f"Inventario inicial importado ({n})",[("1435",valor,0),("3105",0,valor)])
         db.session.commit(); return n
 

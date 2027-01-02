@@ -55,6 +55,10 @@ MEDIOS={"efectivo":"1105","transferencia":"1110","credito":"1305"}
 def ajuste(k):
     a=db.session.get(Ajuste,k); return a.valor if a else 0
 
+def redondo(x):
+    """Stock a 6 decimales: evita restos como 0.09999999999999998 (sirve en SQLite y PostgreSQL)."""
+    return func.round(db.cast(x,db.Numeric),6)
+
 def asentar(concepto, movs):
     deb=sum(d for _,d,_ in movs); cre=sum(c for _,_,c in movs)
     if deb!=cre: raise ValueError("El asiento no cuadra")
@@ -128,8 +132,8 @@ def vender(doc):
         raise ValueError("Para vender a crédito escribe el nombre del cliente")
     costo=0
     for l in doc.lineas:
-        r=db.session.execute(update(Producto).where(Producto.id==l.producto_id,Producto.stock>=l.cantidad)
-            .values(stock=Producto.stock-l.cantidad))
+        r=db.session.execute(update(Producto).where(Producto.id==l.producto_id,Producto.stock>=l.cantidad-1e-9)
+            .values(stock=redondo(Producto.stock-l.cantidad)))
         if not r.rowcount:
             raise ValueError(f"Stock insuficiente: {db.session.get(Producto,l.producto_id).nombre}")
         costo+=round(l.costo*l.cantidad)
@@ -144,7 +148,7 @@ def guardar():
         p=Producto.query.filter_by(codigo=cod.strip()).first()
         q=num(cant)
         if not p or q<=0: raise ValueError(f"Revisa la línea del código {cod}")
-        q*=factor(p.id,um)
+        q=round(q*factor(p.id,um),6)
         modo=f.get("modo_iva","sumar"); tasa=0 if modo=="no" else p.iva; bruto=round(p.precio*q)
         base=round(bruto/(1+tasa/100)) if modo=="incluido" else bruto
         sub+=base; iva+=bruto-base if modo=="incluido" else round(base*tasa/100)
@@ -188,7 +192,7 @@ def borrar(i):
         raise ValueError("Este documento ya fue borrado")
     if venta:
         for pid,q in lineas:
-            db.session.execute(update(Producto).where(Producto.id==pid).values(stock=Producto.stock+q))
+            db.session.execute(update(Producto).where(Producto.id==pid).values(stock=redondo(Producto.stock+q)))
         for a in Asiento.query.filter_by(concepto=f"Venta {i} {d.cliente}"):
             db.session.execute(delete(Mov).where(Mov.asiento_id==a.id))
             db.session.execute(delete(Asiento).where(Asiento.id==a.id))
@@ -266,7 +270,7 @@ def movimiento():
         p=Producto.query.filter_by(codigo=(f.get("codigo") or "").strip()).first(); q=num(f.get("cantidad") or 0)
         if not p or q<=0: raise ValueError("La compra necesita un producto y una cantidad")
         q*=factor(p.id,f.get("um"))
-        total=p.stock+q
+        total=round(p.stock+q,6)
         db.session.add(Kardex(producto_id=p.id,cantidad=q,valor=valor))
         p.costo=round((p.stock*p.costo+valor)/total); p.stock=total
         concepto+=f" ({q:g} {p.unidad} de {p.nombre})"

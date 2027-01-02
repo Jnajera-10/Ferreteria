@@ -93,7 +93,7 @@ function pintar(){carro.replaceChildren();
  if(!Object.keys(C).length)carro.append(el('p','Toca un producto para agregarlo.'));sumar()}
 function sumar(){let s=0,i=0,n=0;const m=$('modo').value;
  carro.querySelectorAll('.linea').forEach(d=>{const c=d.dataset.c,p=prod(c),cant=num(C[c])*fx(c),b=Math.round(p.p*cant),t=m==='no'?0:p.i,base=m==='incluido'?Math.round(b/(1+t/100)):b,imp=m==='incluido'?b-base:Math.round(base*t/100);
-  s+=base;i+=imp;n++;d.querySelector('.valor').textContent=cop(b);d.querySelector('.aviso-stock').textContent=cant>p.s?'Solo hay '+p.s+' '+p.u+(COTIZA?'':'. No se podrá vender.'):''});
+  s+=base;i+=imp;n++;d.querySelector('.valor').textContent=cop(b);d.querySelector('.aviso-stock').textContent=cant>p.s+1e-9?'Solo hay '+p.s+' '+p.u+(COTIZA?'':'. No se podrá vender.'):''});
  const on=$('ret').checked,pct=num($('pct').value),aplica=on&&s>=BASE&&s>0,r=aplica?Math.round(s*pct/100):0;total=s+i-r;
  $('retcaja').hidden=!on;$('fret').hidden=!r;
  $('retinfo').textContent=!on?'':pct<=0?'Escribe el porcentaje para que se descuente.':pct>100?'No puede pasar de 100 %.':s<=0?'Agrega productos para calcularla.':s<BASE?'No aplica: el subtotal no llega a la base de '+cop(BASE)+'.':'El cliente descuenta '+cop(r)+' ('+pct.toLocaleString('es-CO')+' % del subtotal, sin IVA) y te paga '+cop(total)+'.';

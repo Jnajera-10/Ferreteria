@@ -7,6 +7,7 @@ def montar_cuentas(g):
     class Abono(db.Model):
         id=db.Column(db.Integer,primary_key=True); fecha=db.Column(db.DateTime,default=g["ahora"]); doc_id=db.Column(db.Integer,index=True)
         valor=db.Column(db.Integer); medio=db.Column(db.String(20)); usuario=db.Column(db.String(40))
+    g["Abono"]=Abono
     app.jinja_env.globals["tiene_abonos"]=lambda i:Abono.query.filter_by(doc_id=i).count()>0
 
     def clave(d): return (d.nit or "").strip() or " ".join(d.cliente.split()).casefold()

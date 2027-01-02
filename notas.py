@@ -36,7 +36,7 @@ def montar_notas(g):
                 bruto=round(l.precio*q); base=round(bruto/(1+l.iva/100)) if incluido else bruto
                 sub+=base; iva+=bruto-base if incluido else round(base*l.iva/100); costo+=round(l.costo*q)
                 det.append(dict(linea=l.id,nombre=l.producto.nombre,cant=q,valor=base))
-                db.session.execute(g["update"](P).where(P.id==l.producto_id).values(stock=P.stock+q))
+                db.session.execute(g["update"](P).where(P.id==l.producto_id).values(stock=g["redondo"](P.stock+q)))
                 db.session.add(g["Kardex"](producto_id=l.producto_id,cantidad=q,valor=0))
         valor=round(g["pesos"](f.get("valor") or 0))
         if valor:
@@ -48,6 +48,12 @@ def montar_notas(g):
             saldo=d.subtotal+sum(n.subtotal if n.tipo=="debito" else -n.subtotal for n in notas_de(i))
             if sub>saldo+len(d.lineas): raise ValueError("La nota crédito supera el saldo de la venta")
         ret=round(d.retencion*sub/d.subtotal) if d.subtotal else 0; total=sub+iva-ret
+        if tipo=="credito" and medio!="credito":
+            # solo se puede devolver en dinero lo que el cliente realmente ha pagado por esta venta
+            pagado=(0 if d.pago=="credito" else d.total)+sum(a.valor for a in g["Abono"].query.filter_by(doc_id=i))
+            pagado+=sum(x.total if x.tipo=="debito" else -x.total for x in notas_de(i) if x.medio!="credito")
+            if total>(pagado+len(d.lineas) if pagado>0 else 0):
+                raise ValueError(f"El cliente solo ha pagado {g['cop'](max(pagado,0))} de esta venta. Para descontar de su deuda elige Crédito")
         n=Nota(doc_id=i,tipo=tipo,motivo=motivo,medio=medio,subtotal=sub,iva=iva,retencion=ret,total=total,detalle=json.dumps(det))
         db.session.add(n); db.session.flush()
         movs=[(MEDIOS[medio],total,0),("1355",ret,0),("4135",0,sub),("2408",0,iva)]
