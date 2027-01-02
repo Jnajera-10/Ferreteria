@@ -47,11 +47,22 @@ def montar(g):
             col=Kardex.fecha if i==0 else D.fecha
             for f,_,c in q.filter(col>=ini):
                 if f.date() in dias: dias[f.date()][i]+=c
-        k=[("Productos",len(ps)),("Unidades disponibles",g["cant"](sum(p.stock for p in ps))),("Stock bajo",sum(0<p.stock<=p.minimo for p in ps)),
-           ("Agotados",sum(p.stock<=0 for p in ps)),("Valor del inventario",g["cop"](sum(p.stock*p.costo for p in ps))),
-           ("Compras del mes",g["cop"](sum(x.valor for x in Kardex.query.filter(Kardex.fecha>=mes,Kardex.valor>0))))]
-        return rt("panel.html",k=k,top=top,dias=dias,tope=max([1]+[v for d in dias.values() for v in d]),
-            ent=ent.order_by(Kardex.id.desc()).limit(8).all(),sal=ventas.order_by(L.id.desc()).limit(8).all())
+        # ventas en dinero (con notas crédito y débito) de los últimos 14 días y del mes
+        N=next(m.class_ for m in db.Model.registry.mappers if m.class_.__name__=="Nota")
+        desde=min(mes,hoy.replace(hour=0,minute=0,second=0,microsecond=0)-timedelta(days=13))
+        plata={}
+        for f,v in db.session.query(D.fecha,D.total).filter(D.tipo=="venta",D.fecha>=desde): plata[f.date()]=plata.get(f.date(),0)+v
+        for f,v,tp in db.session.query(N.fecha,N.total,N.tipo).filter(N.fecha>=desde):
+            plata[f.date()]=plata.get(f.date(),0)+(v if tp=="debito" else -v)
+        serie=[(d,plata.get(d,0)) for d in dias]
+        bajos=sum(0<p.stock<=p.minimo for p in ps); agot=sum(p.stock<=0 for p in ps)
+        vend=dict(db.session.query(L.producto_id,g["func"].sum(L.cantidad)).join(D,D.id==L.doc_id).filter(D.tipo=="venta").group_by(L.producto_id).all())
+        reponer=sorted((p for p in ps if p.stock<=p.minimo),key=lambda p:(-vend.get(p.id,0),p.stock,p.nombre))[:8]
+        return rt("panel.html",fecha=hoy,serie=serie,maxv=max([1]+[v for _,v in serie]),hoyv=plata.get(hoy.date(),0),
+            mesv=sum(v for d,v in plata.items() if d>=mes.date()),cobrar=g["saldo"]("1305"),
+            valor=sum(p.stock*p.costo for p in ps),compras=sum(x.valor for x in Kardex.query.filter(Kardex.fecha>=mes,Kardex.valor>0)),
+            total=len(ps),bajos=bajos,agot=agot,bien=len(ps)-bajos-agot,reponer=reponer,top=top,
+            ultimas=D.query.filter_by(tipo="venta").order_by(D.id.desc()).limit(6).all())
 
     @app.route("/categorias",methods=["GET","POST"])
     def categorias():

@@ -1,8 +1,30 @@
 from vistas import T,pag
-T["panel.html"]=pag('''<h1>Panel</h1><div class="kpis">{% for a,b in k %}<div>{{a}}<span class="num">{{b}}</span></div>{% endfor %}</div>
-<section class="hoja"><h2>Entradas (amarillo) y salidas (oscuro), 14 días</h2><div class="graf">{% for d,v in dias.items() %}<div title="{{d}}: entran {{v[0]|cant}}, salen {{v[1]|cant}}"><i style="height:{{v[0]/tope*100}}%"></i><i style="height:{{v[1]/tope*100}}%"></i><small>{{d.day}}</small></div>{% endfor %}</div></section>
-<div class="dos">{% for t,l in [("Entradas recientes",ent),("Salidas recientes",sal)] %}<section class="hoja t"><h2>{{t}}</h2><table>{% for f,n,c in l %}<tr><td>{{f.strftime("%d/%m")}}<td>{{n}}<td class="d">{{c|cant}}{% else %}<tr><td>Sin movimientos todavía.{% endfor %}</table></section>{% endfor %}
-<section class="hoja t"><h2>Más vendidos y rotación</h2><table><tr><th>Producto<th class="d">Vendidas<th class="d">Rotación{% for n,q,s in top %}<tr><td>{{n}}<td class="d">{{q|cant}}<td class="d">{{"%.0f"|format(q/(q+s)*100 if q+s>0 else 100)}} %{% else %}<tr><td>Aún no hay ventas.{% endfor %}</table></section></div>''')
+T["panel.html"]=pag('''<div class="pn">
+<header class="pn-top"><div><h1>Hola, {{session.usuario}}</h1><p>Así va la ferretería hoy, {{fecha.strftime("%d/%m/%Y")}}.</p></div>
+<nav class="pn-acc" aria-label="Accesos rápidos"><a class="btn pri" href="/">Nueva venta</a><a class="btn" href="/?cotizar=1">Cotizar</a><a class="btn" href="/producto">Nuevo producto</a><a class="btn" href="/movimientos">Registrar gasto o compra</a></nav></header>
+<section class="pn-caja"><div class="pn-hoy"><span>Vendido hoy</span><b>{{hoyv|cop}}</b></div>
+{% if session.rol=="admin" %}<div><span>Vendido este mes</span><b>{{mesv|cop}}</b></div><a href="/cuentas"><span>Te deben</span><b>{{cobrar|cop}}</b></a>{% endif %}
+<div><span>Inventario al costo</span><b>{{valor|cop}}</b></div><div><span>Compras del mes</span><b>{{compras|cop}}</b></div></section>
+<section class="hoja"><h2>Estado del inventario, {{total}} productos</h2>
+<div class="pn-barra" aria-hidden="true">{% for n,c in [(bien,"ok"),(bajos,"bajo"),(agot,"cero")] %}<i class="{{c}}" style="flex:{{n}}"></i>{% endfor %}</div>
+<p class="pn-ley"><span class="ok">{{bien}} disponibles</span><span class="bajo">{{bajos}} con stock bajo</span><span class="cero">{{agot}} agotados</span></p></section>
+<div class="pn-dos">
+{% if session.rol=="admin" %}<section class="hoja"><h2>Ventas de los últimos 14 días</h2><div class="pn-graf">{% for d,x in serie %}<div title="{{d.strftime("%d/%m")}}: {{x|cop}}"><i style="height:{{[x,0]|max/maxv*100}}%"></i><small>{{d.day}}</small></div>{% endfor %}</div>
+{% if not serie|sum(attribute="1") %}<p>Todavía no hay ventas en estos días. <a href="/">Registra la primera</a>.</p>{% endif %}</section>{% endif %}
+<section class="hoja t"><h2>Por reponer</h2><table>{% for p in reponer %}<tr><td><a href="/producto?id={{p.id}}">{{p.nombre}}</a><td class="d"><span class="sello {{'alerta' if p.stock<=0 else 'coti'}}">{{"Agotado" if p.stock<=0 else (p.stock|cant)~" "~p.unidad}}</span>{% else %}<tr><td>Todo tiene existencias suficientes.{% endfor %}</table></section>
+<section class="hoja t"><h2>Últimas ventas</h2><table>{% for d in ultimas %}<tr><td><a href="/doc/{{d.id}}">{{d.cliente}}</a><br><small>{{d.fecha.strftime("%d/%m %H:%M")}}, {{d.pago}}</small><td class="d">{{d.total|cop}}{% else %}<tr><td>Aún no hay ventas.{% endfor %}</table></section>
+<section class="hoja t"><h2>Más vendidos</h2><table>{% for n,q,s in top %}<tr><td>{{n}}<td class="d">{{q|cant}} vendidas<td class="d">quedan {{s|cant}}{% else %}<tr><td>Aquí verás qué se vende más.{% endfor %}</table></section></div></div>
+<style>
+.pn-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}.pn-top h1{margin:0}.pn-top p{margin:2px 0;color:var(--acero)}
+.pn .pn-acc{all:unset;display:flex;gap:8px;flex-wrap:wrap}.pn .pn-acc a{margin:0}
+.pn-caja{display:flex;flex-wrap:wrap;background:#000;color:#c9ccd2;border-radius:14px;border-bottom:8px solid transparent;border-image:repeating-linear-gradient(135deg,var(--amarillo) 0 14px,#000 14px 28px) 8;margin-bottom:16px}
+.pn-caja>*{flex:1 1 170px;padding:20px;text-decoration:none}.pn-caja b{display:block;font:800 1.8rem 'Barlow Condensed',sans-serif;color:#fff;white-space:nowrap}
+.pn-caja .pn-hoy{flex:2 1 260px}.pn-caja .pn-hoy b{font-size:3.4rem;color:var(--amarillo);line-height:1.1}
+.pn-barra{display:flex;height:18px;border-radius:9px;overflow:hidden}.pn .ok{--c:#2e7d32}.pn .bajo{--c:#f7b500}.pn .cero{--c:#b3261e}.pn-barra i{background:var(--c)}
+.pn-ley{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 0}.pn-ley span::before{content:"";display:inline-block;width:10px;height:10px;background:var(--c);margin-right:6px}
+.pn-dos{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))}.pn-dos .hoja{margin:0}
+.pn-graf{display:flex;gap:6px;height:180px;margin-bottom:22px}.pn-graf div{flex:1;display:flex;align-items:flex-end;position:relative;border-bottom:1px solid var(--linea)}.pn-graf i{width:100%;background:var(--amarillo);border-radius:4px 4px 0 0}.pn-graf small{position:absolute;bottom:-20px;width:100%;text-align:center}
+</style>''')
 T["cats.html"]=pag('''<h1>Categorías</h1><form method="post" class="hoja campos">@<label>Nombre<input name="nombre" required></label><label>Dentro de<select name="padre"><option value="">(principal)</option>{% for c,n in arbol %}<option value="{{c.id}}">{{"— "*n}}{{c.nombre}}</option>{% endfor %}</select></label><button class="pri">Crear categoría</button></form>
 <div class="hoja">{% for c,n_ in arbol %}<details style="margin-left:{{n_*24}}px;padding:6px 0"><summary><a href="/productos?cat={{c.id}}">{{c.nombre}}</a> ({{n[c.id]}})</summary><form method="post" class="campos">@<input type="hidden" name="id" value="{{c.id}}"><input name="nombre" value="{{c.nombre}}" aria-label="Nombre"><select name="padre" aria-label="Dentro de"><option value="">(principal)</option>{% for x,m in arbol %}<option value="{{x.id}}" {{"selected" if x.id==c.padre_id}}>{{x.nombre}}</option>{% endfor %}</select><button>Guardar cambios</button><button name="borrar" value="1" onclick="return confirm('¿Eliminar? Sus productos suben de nivel.')">Eliminar</button></form></details>{% endfor %}</div>''')
 T["prods.html"]=pag('''<h1>Productos</h1><p><a class="btn pri" href="/producto">Nuevo producto</a></p>
