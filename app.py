@@ -358,6 +358,7 @@ from cuentas import montar_cuentas; montar_cuentas(globals())
 from mas import montar_mas; montar_mas(globals())
 from importar import montar_importar; montar_importar(globals())
 from historial import montar_historial; montar_historial(globals())
+from deshacer import montar_deshacer; montar_deshacer(globals())
 from auditoria import montar_auditoria; montar_auditoria(globals())  # antes de los permisos, para anotar los bloqueos
 from usuarios import montar_usuarios; montar_usuarios(globals())
 def actualizar_base():
