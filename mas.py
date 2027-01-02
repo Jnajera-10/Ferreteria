@@ -20,6 +20,51 @@ def montar_mas(g):
         db.session.merge(Vigencia(doc_id=i,dias=int(n)))
     g["guardar_vigencia"]=guardar_vigencia; g["dias_vigencia"]=dias_vigencia
     app.jinja_env.globals["dias_vigencia"]=dias_vigencia
+    class Cliente(db.Model):
+        id=C(I,primary_key=True); nombre=C(S(120),nullable=False); nit=C(S(30)); telefono=C(S(30)); direccion=C(S(150))
+    def limpio(x,n): return (x or "").strip()[:n]
+    def buscar(nombre,nit):
+        if nit:
+            c=Cliente.query.filter(Cliente.nit==nit).first()
+            if c: return c
+        return next((c for c in Cliente.query if c.nombre.casefold()==nombre.casefold() and (not nit or not c.nit)),None)
+    def guardar_cliente(nombre,nit,telefono="",direccion=""):
+        nombre,nit=limpio(nombre,120),limpio(nit,30)
+        if not nombre or nombre.casefold()=="consumidor final": raise ValueError("Para guardar el cliente escribe su nombre")
+        c=buscar(nombre,nit)
+        if not c: c=Cliente(nombre=nombre); db.session.add(c)
+        # solo completa o actualiza lo que venga escrito
+        for k,v in (("nit",nit),("telefono",limpio(telefono,30)),("direccion",limpio(direccion,150))):
+            if v: setattr(c,k,v)
+        return c
+    g["guardar_cliente"]=guardar_cliente
+    app.jinja_env.globals["lista_clientes"]=lambda:Cliente.query.order_by(Cliente.nombre).all()
+    app.jinja_env.globals["cliente_de"]=lambda d:buscar(d.cliente,d.nit or "")
+
+    @app.route("/clientes",methods=["GET","POST"])
+    def clientes_guardados():
+        if req.method=="POST":
+            f=req.form
+            if f.get("borrar"):
+                if ses.get("rol")!="admin": raise ValueError("Solo el administrador puede borrar clientes")
+                c=db.session.get(Cliente,int(f["borrar"]))
+                if c: db.session.delete(c)
+                flash("Cliente borrado")
+            elif f.get("id"):
+                c=db.get_or_404(Cliente,int(f["id"]))
+                if not limpio(f.get("nombre"),120): raise ValueError("El nombre no puede quedar vacío")
+                for k,n in (("nombre",120),("nit",30),("telefono",30),("direccion",150)): setattr(c,k,limpio(f.get(k),n))
+                flash("Cliente actualizado")
+            else:
+                guardar_cliente(f.get("nombre"),f.get("nit"),f.get("telefono"),f.get("direccion")); flash("Cliente guardado")
+            db.session.commit()
+            destino=f.get("volver","")
+            return red(destino if destino.startswith("/doc/") else "/clientes")
+        compras={}
+        for d in Doc.query.filter_by(tipo="venta"):
+            k=d.cliente.casefold(); n,t=compras.get(k,(0,0)); compras[k]=(n+1,t+d.total)
+        return rt("clientes.html",clientes=Cliente.query.order_by(Cliente.nombre).all(),compras=compras)
+
     def modelo(n): return next(m.class_ for m in db.Model.registry.mappers if m.class_.__name__==n)
     def debe(i): return db.session.query(db.func.coalesce(db.func.sum(CtaProv.valor),0)).filter(CtaProv.prov_id==i).scalar()
     def ctaprov(f,tipo,medio,valor,total):
@@ -93,7 +138,7 @@ def wa(texto,tel,boton):
         f'<label>Celular<input name="phone" inputmode="tel" value="{tel}"></label>{texto}<button>{boton}</button></form>')
 
 T["doc.html"]=T["doc.html"].replace('<dialog id="conv"','<div class="recibo no"><p><a class="btn" href="/doc/{{d.id}}/editar">Editar cotización</a></p>'
-    +wa('<input type="hidden" name="text" value="{{mensaje(d)}}">','',"Enviar por WhatsApp")+'</div><dialog id="conv"',1)
+    +wa('<input type="hidden" name="text" value="{{mensaje(d)}}">','{{(cliente_de(d).telefono or "") if cliente_de(d) else ""}}',"Enviar por WhatsApp")+'</div><dialog id="conv"',1)
 T["caja.html"]=pag('''<h1>Cierre de caja</h1><section class="hoja t"><h2>Efectivo de hoy</h2><table>{% for k,v in grupos.items() %}<tr><td>{{k}}<td class="d">{{v|cop}}{% else %}<tr><td>Hoy no se ha movido efectivo.{% endfor %}<tr><th>Total del día<th class="d">{{neto|cop}}</table></section>
 <form method="post" class="hoja campos">@<label>Base inicial<input name="base" id="b" inputmode="numeric" value="0"></label><label>Dinero contado en el cajón<input name="contado" id="c" inputmode="numeric" required></label><label>Observación<input name="nota"></label><button class="pri">Cerrar caja</button><p id="r" aria-live="polite"></p></form>
 <script>const n=e=>+e.value.replace(/[^0-9]/g,'');b.oninput=c.oninput=()=>{const x=n(b)+{{neto}};r.textContent='Debe haber $ '+x.toLocaleString('es-CO')+(c.value?'. Diferencia: $ '+(n(c)-x).toLocaleString('es-CO'):'')};b.oninput()</script>
@@ -102,6 +147,13 @@ T["prov.html"]=pag('''<h1>Proveedores y pedidos</h1><form method="post" class="h
 <section class="hoja"><h2>Cuánto debes</h2>{% for p in provs %}<form method="post" action="/movimiento" class="campos">@<div><b>{{p.nombre}}</b><br>Debes {{saldos[p.id]|cop}}</div>{% if saldos[p.id]>0 %}<input type="hidden" name="tipo" value="pago"><input type="hidden" name="proveedor_id" value="{{p.id}}"><input type="hidden" name="concepto" value="{{p.nombre}}"><label>Valor a pagar<input name="valor" required></label><label>Forma<select name="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label><button>Registrar pago</button>{% endif %}</form>{% else %}<p>Agrega tu primer proveedor.</p>{% endfor %}{% if otros>0 %}<p>Deuda sin proveedor asignado: {{otros|cop}}</p>{% endif %}</section>
 <h2>Pedidos sugeridos</h2>{% for n,texto,tel,k in pedidos %}<details class="hoja"><summary>{{n}} ({{k}} productos)</summary>'''
     +wa('<label style="grid-column:1/-1">Pedido (puedes cambiarlo)<textarea name="text" rows="10" style="width:100%">{{texto}}</textarea></label>','{{tel or ""}}',"Enviar por WhatsApp")+'''</details>{% else %}<p class="hoja">No hay productos por reponer.</p>{% endfor %}''')
+campos=lambda c: "".join(f'<label>{t}<input name="{k}" value="{{{{{c}.{k} or \'\' if {c} else \'\'}}}}"{" required" if k=="nombre" else ""}></label>' for k,t in [("nombre","Nombre"),("nit","NIT o cédula"),("telefono","Celular"),("direccion","Dirección")])
+T["clientes.html"]=pag('''<h1>Clientes</h1><form method="post" class="hoja campos">@'''+campos("none")+'''<button class="pri">Guardar cliente</button></form>
+<input type="search" aria-label="Buscar cliente" placeholder="Buscar por nombre, cédula o celular" oninput="document.querySelectorAll('.cli').forEach(e=>e.hidden=!e.dataset.b.includes(this.value.toLowerCase()))">
+{% for c in clientes %}{% set h=compras.get(c.nombre.casefold(),(0,0)) %}<details class="hoja cli" data-b="{{(c.nombre~' '~(c.nit or '')~' '~(c.telefono or ''))|lower}}"><summary><b>{{c.nombre}}</b> {{c.nit or ""}} {{c.telefono or ""}}: {{h[0]}} compras, {{h[1]|cop}}</summary>
+<form method="post" class="campos">@<input type="hidden" name="id" value="{{c.id}}">'''+campos("c")+'''<button>Guardar cambios</button></form>
+{% if session.rol=="admin" %}<form method="post" onsubmit="return confirm('¿Borrar este cliente?')">@<input type="hidden" name="borrar" value="{{c.id}}"><button>Borrar</button></form>{% endif %}</details>{% else %}<p class="hoja">Todavía no hay clientes guardados.</p>{% endfor %}''')
+T["base.html"]=T["base.html"].replace('<small>Finanzas</small>','<small>Clientes</small><a href="/clientes">Clientes</a><small>Finanzas</small>',1)
 T["precios.html"]=pag('''<h1>Cambiar precios en grupo</h1><form class="hoja campos"><label>Categoría<select name="cat"><option value="">Todos los productos</option>{% for c in cats %}<option value="{{c.id}}" {{"selected" if v.get("cat")==c.id|string}}>{{c.nombre}}</option>{% endfor %}</select></label><label>Subir o bajar (%)<input name="pct" value="{{v.get('pct','')}}" placeholder="8 o -5" required></label><label>Redondear a<select name="redondeo">{% for x in [1,50,100] %}<option {{"selected" if v.get("redondeo")==x|string}}>{{x}}</option>{% endfor %}</select></label><button>Ver cómo quedan</button></form>
 {% if filas %}<form method="post" class="hoja" onsubmit="return confirm('¿Cambiar {{filas|length}} precios?')">@{% for k in ["cat","pct","redondeo"] %}<input type="hidden" name="{{k}}" value="{{v.get(k,'')}}">{% endfor %}<button class="pri">Aplicar a {{filas|length}} productos</button></form><div class="hoja t"><table class="dt"><thead><tr><th>Producto<th>Precio actual<th>Precio nuevo</tr></thead><tbody>{% for p,n in filas %}<tr><td>{{p.nombre}}<td class="d">{{p.precio|cop}}<td class="d">{{n|cop}}{% endfor %}</tbody></table></div>{% elif v.get("pct") %}<p class="hoja">No hay productos con precio en esa categoría.</p>{% endif %}''')
 m="".join(f'<a href="{u}" class="{{{{\'on\' if request.path==\'{u}\'}}}}">{n}</a>' for u,n in [("/proveedores","Proveedores y pedidos"),("/precios","Cambiar precios")])

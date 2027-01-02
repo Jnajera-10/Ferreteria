@@ -185,6 +185,7 @@ def guardar():
         d.lineas=lineas
     else: d=Doc(lineas=lineas,**datos); db.session.add(d)
     db.session.flush()
+    if f.get("guardar_cliente"): guardar_cliente(f.get("cliente"),f.get("nit"),f.get("telefono"))
     if d.tipo=="cotizacion": guardar_vigencia(d.id,f.get("vigencia"))
     if d.tipo=="venta": d.estado="pagada"; vender(d)
     db.session.commit(); return redirect(f"/doc/{d.id}")

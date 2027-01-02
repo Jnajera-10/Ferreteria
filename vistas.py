@@ -59,6 +59,8 @@ VENTA='''<form method="post" action="/guardar" class="pos v2" id="f">@
 <aside class="hoja" id="cuenta"><div class="cab"><h2>Cuenta</h2><button type="button" id="vaciar">Vaciar</button></div><div id="carro"></div>
 <div class="campos"><label>Cliente<input name="cliente" placeholder="Consumidor final"></label><label>NIT o cédula<input name="nit"></label>
 <label>Vigencia de cotización (días)<input name="vigencia" type="number" min="1" max="365" value="{{ed.dias if ed else 15}}"></label>
+<label>Celular del cliente<input name="telefono" inputmode="tel"></label><label class="chk"><input type="checkbox" name="guardar_cliente" value="1"> Guardar este cliente</label>
+<datalist id="clientes">{% for c in lista_clientes() %}<option value="{{c.nombre}}" data-nit="{{c.nit or ''}}" data-tel="{{c.telefono or ''}}">{% endfor %}</datalist>
 <label>Forma de pago<select name="pago" id="pago"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="credito">Crédito</option></select></label>
 <label>IVA<select name="modo_iva" id="modo"><option value="sumar">Sumar al precio</option><option value="incluido">Ya incluido en el precio</option><option value="no">Sin IVA</option></select></label></div>
 <div class="reten"><label class="chk"><input type="checkbox" name="retiene" id="ret"> El cliente me hace retención en la fuente</label>
@@ -120,6 +122,8 @@ md.onchange=()=>{try{localStorage.setItem('iva',md.value)}catch(e){}sumar()};
 const ED={{ed|tojson}};
 if(ED&&!document.querySelector('.aviso')){C=ED.carro;const e=$('f').elements;e.cliente.value=ED.cliente;e.nit.value=ED.nit;e.pago.value=ED.pago;md.value=ED.modo;if(ED.pct){$('ret').checked=true;$('pct').value=ED.pct}if(ED.mil){$('reti').checked=true;$('mil').value=ED.mil}}
 lista();pintar();
+const fc=$('f').elements;fc.cliente.setAttribute('list','clientes');
+fc.cliente.addEventListener('input',()=>{const o=[...$('clientes').options].find(o=>o.value===fc.cliente.value);if(o){fc.nit.value=o.dataset.nit;fc.telefono.value=o.dataset.tel}});
 </script>'''
 
 DOC='''<div class="hoja recibo"><h1>{{"Cotización" if d.tipo=="cotizacion" else "Venta"}} N.º {{d.id}}</h1>
