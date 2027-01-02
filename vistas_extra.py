@@ -90,7 +90,7 @@ T["base.html"]+='<style>body>nav b{flex:none;height:auto;background:#000;justify
 
 # Menu en celular: boton para cerrar y cierre al tocar afuera
 T["base.html"]+='''<style>.cerrar,.fondo{display:none}
-@media(max-width:850px){body>nav{top:0;width:min(270px,82vw);padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}body>nav b{position:relative}
+@media screen and (max-width:850px){body>nav{top:0;width:min(270px,82vw);padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}body>nav b{position:relative}
 .cerrar{display:block;position:absolute;top:6px;right:6px;width:44px;height:44px;padding:0;background:#fff;color:#000;border:0;border-radius:50%;font-size:1.3rem}
 body:not(.plegado)>.fondo{display:block;position:fixed;inset:0;background:#0008;z-index:19}}</style>
 <script>(()=>{const n=document.querySelector('body>nav'),p=document.querySelector('.plegar');if(!n||!p)return;
@@ -149,3 +149,6 @@ T["base.html"]+='''<style>@media screen{.v2{align-items:start}.v2 .prod.sin{opac
 .v2 #cambio{font-size:1.3rem;font-weight:800;margin:6px 0}.v2 .acciones{display:grid;gap:8px;margin-top:12px}.v2 .acciones button{min-height:48px}
 #ir{display:none}}
 @media screen and (max-width:850px){ #ir:not([hidden]){display:block;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:12;min-height:52px;background:#000;color:#f7b500;border:0}.v2{padding-bottom:70px}}</style>'''
+
+# Al imprimir solo sale el documento
+T["base.html"]+='<style>@media print{.fondo,.cerrar,#ir{display:none!important}body{background:#fff}}</style>'
