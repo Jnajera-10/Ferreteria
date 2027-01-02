@@ -70,7 +70,7 @@ def num(v, d=0):
 def seguridad():
     session.setdefault("csrf",secrets.token_hex(16))
     if request.method=="POST" and request.form.get("csrf")!=session["csrf"]: abort(400)
-    if request.path!="/login" and not session.get("ok"): return redirect("/login")
+    if request.path!="/login" and not request.path.startswith("/static/") and not session.get("ok"): return redirect("/login")
 
 @app.errorhandler(ValueError)
 def error(e):
