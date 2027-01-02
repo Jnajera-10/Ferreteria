@@ -5,6 +5,7 @@ from flask import Flask, request, redirect, session, abort, flash, render_templa
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, update, delete
 from jinja2 import DictLoader
+from werkzeug.security import check_password_hash
 from vistas import T
 
 def ahora(): return datetime.now(ZoneInfo("America/Bogota")).replace(tzinfo=None)
@@ -37,6 +38,9 @@ class Asiento(db.Model):
 class Mov(db.Model):
     id=C(I,primary_key=True); asiento_id=C(db.ForeignKey("asiento.id")); cuenta=C(S(8))
     debito=C(I,default=0); credito=C(I,default=0)
+class Usuario(db.Model):
+    id=C(I,primary_key=True); usuario=C(S(40),unique=True,nullable=False); clave=C(S(255),nullable=False)
+    rol=C(S(12),default="trabajador")
 class Ajuste(db.Model):
     clave=C(S(30),primary_key=True); valor=C(db.Float)
 
@@ -81,9 +85,13 @@ def login():
     if request.method=="POST":
         clave=os.getenv("ADMIN_PASSWORD")
         usuario=os.getenv("ADMIN_USER","admin")
-        if clave and secrets.compare_digest(request.form.get("usuario","").strip().encode(),usuario.encode()) and secrets.compare_digest(request.form["clave"].encode(),clave.encode()):
-            session["ok"]=True; return redirect("/panel")
-        flash("Usuario o contraseña incorrectos, o falta definir ADMIN_PASSWORD")
+        nombre=request.form.get("usuario","").strip(); dada=request.form["clave"]
+        if clave and secrets.compare_digest(nombre.encode(),usuario.encode()) and secrets.compare_digest(dada.encode(),clave.encode()):
+            session.update(ok=True,rol="admin",uid=None,usuario=nombre); return redirect("/panel")
+        u=Usuario.query.filter_by(usuario=nombre).first()
+        if u and check_password_hash(u.clave,dada):
+            session.update(ok=True,rol=u.rol,uid=u.id,usuario=u.usuario); return redirect("/panel")
+        flash("Usuario o contraseña incorrectos")
     return render_template("login.html")
 
 @app.post("/salir")
@@ -183,7 +191,8 @@ def guardar_producto(f):
     nuevo=not p
     if nuevo: p=Producto(codigo=cod,stock=0); db.session.add(p)
     p.nombre=nom; p.seccion=f.get("seccion") or "General"; p.unidad=f.get("unidad") or "und"
-    p.costo=round(num(f.get("costo") or 0)); p.precio=round(num(f.get("precio") or 0))
+    if session.get("rol")=="admin": p.costo=round(num(f.get("costo") or 0))  # el trabajador no cambia costos
+    p.precio=round(num(f.get("precio") or 0))
     p.iva=num(f.get("iva") or 19); p.minimo=num(f.get("minimo") or 0)
     cant=num(f.get("stock") or 0)
     if nuevo and cant:  # inventario inicial
@@ -270,5 +279,6 @@ sembrar=montar(globals())
 from notas import montar_notas; montar_notas(globals())
 from reportes import montar_reportes; montar_reportes(globals())
 from fotos import montar_fotos; montar_fotos(globals())
+from usuarios import montar_usuarios; montar_usuarios(globals())
 with app.app_context(): db.create_all(); sembrar()
 if __name__=="__main__": app.run(debug=False)
